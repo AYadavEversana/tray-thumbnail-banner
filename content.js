@@ -663,20 +663,24 @@
 		var groups = [];
 		var byName = {};
 		var checkboxes = [];
+		var brush = [];
 		inputs.forEach(function (inp) {
 			if (inp.type === "radio") {
 				var g = byName[inp.name];
 				if (!g) { g = byName[inp.name] = { name: inp.name, radios: [] }; groups.push(g); }
 				g.radios.push(inp);
+			} else if (/brush\s*stroke/i.test(labelFor(inp))) {
+				// Always captured on and off; no toggle is offered in the panel.
+				brush.push(inp);
 			} else {
 				checkboxes.push(inp);
 			}
 		});
-		return { inputs: inputs, groups: groups, checkboxes: checkboxes };
+		return { inputs: inputs, groups: groups, checkboxes: checkboxes, brush: brush };
 	}
 
 	function hasOptions(model) {
-		return model.checkboxes.length > 0 || model.groups.some(function (g) { return g.radios.length > 1; });
+		return model.checkboxes.length > 0 || model.brush.length > 0 || model.groups.some(function (g) { return g.radios.length > 1; });
 	}
 
 	function buildVariants(model, varyBoxes) {
@@ -887,9 +891,13 @@
 				return g.radios.map(function (r) { return labelFor(r); }).join(" / ");
 			}).join(" × ")
 			: "Checkbox options only.";
+		if (model.brush.length) {
+			var bt = "Brushstroke / No brushstroke";
+			desc.textContent = multi.length ? desc.textContent + " × " + bt : model.checkboxes.length ? "Checkbox options; " + bt : bt;
+		}
 		box.appendChild(desc);
 
-		varyBoxes = [];
+		varyBoxes = model.brush.slice();
 		var count = document.createElement("div");
 		count.style.cssText = "font-size:11px;color:#094548;margin-top:4px;font-weight:700;";
 		function updateLabel() {

@@ -69,8 +69,12 @@ viewers the panel shows an **Options** section, and both buttons download
 
 Checkboxes keep their current state by default. Tick any of them under
 **Also vary (on + off)** to capture both states too. They are named `KEY` and
-`NO-KEY`, e.g. `AD_BRUSHSTROKE_…` and `AD_NO-BRUSHSTROKE_…`. The panel shows
+`NO-KEY`, e.g. `AD_SOMEOPTION_…` and `AD_NO-SOMEOPTION_…`. The panel shows
 how many combinations each download will include.
+
+A **brushstroke** checkbox ("Use brushstroke theme") is always captured both
+ways automatically, with no tick box needed: files get a `BRUSHSTROKE_` or
+`NO-BRUSHSTROKE_` prefix (e.g. `AD_BRUSHSTROKE_160x600_v.1.2.11.png`).
 
 Prefixes come from the option keys in the ISI's `config.js`. A leading `show`
 and a trailing `colorScheme` are dropped, so `showPan` becomes `PAN` and
