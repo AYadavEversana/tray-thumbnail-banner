@@ -9,6 +9,10 @@
 	<header>
 		<h1>My Day</h1>
 		<span id="todayLabel"></span>
+		<nav class="pages">
+			<a href="timemachine.html">⏳ Time Machine</a>
+			<a href="mission.html">🛰 Mission Control</a>
+		</nav>
 	</header>
 
 	<main>
@@ -18,6 +22,25 @@
 				placeholder="Type an ISI ID, client or brand, e.g. LON, Taiho, Rinvoq   (press / to focus)">
 			<ul id="results" class="list"></ul>
 			<div id="searchHint" class="hint"></div>
+		</section>
+
+		<section id="package" class="card wide">
+			<h2>📦 Package builder <span class="count">approved.zip / pending.zip</span></h2>
+			<div class="toolbar">
+				<select id="pkgIsi"></select>
+				<button id="pkgCheck" type="button">Check</button>
+			</div>
+			<ul id="pkgChecks" class="checks"></ul>
+			<div id="pkgOptions" class="toolbar" hidden>
+				<label>Output
+					<select id="pkgMode">
+						<option value="save">Save into the ISI folder</option>
+						<option value="download">Download</option>
+					</select>
+				</label>
+				<button id="pkgBuild" type="button" class="primary">Build zip</button>
+			</div>
+			<div id="pkgStatus" class="hint"></div>
 		</section>
 
 		<section id="favorites" class="card">
@@ -45,6 +68,7 @@
 			<ul id="changeList" class="list"></ul>
 		</section>
 
+
 		<section id="summary" class="card wide">
 			<h2>Daily summary</h2>
 			<div class="toolbar">
@@ -64,6 +88,8 @@
 		<span id="baseHint" class="hint"></span>
 	</footer>
 
+	<script src="zip.js"></script>
+	<script src="repo.js"></script>
 	<script src="myday.js"></script>
 </body>
 </html>

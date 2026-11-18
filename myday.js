@@ -8,10 +8,9 @@
 	"use strict";
 
 	var DAY = 86400000;
-	var SKIP_DIR = /^(\.|node_modules$|lib$|TheBrief)/;
 	var state = {
 		recent: [], activity: {}, scan: null, baseline: null, baseUrl: "",
-		favorites: {}, pendingSince: {},
+		favorites: {}, pendingSince: {}, collapsed: {},
 		results: [], active: 0, handle: null, scanning: false
 	};
 
@@ -152,9 +151,21 @@
 		(opts.details || []).forEach(function (d) { main.appendChild(el("div", "detail", d)); });
 		li.appendChild(main);
 		if (opts.when) li.appendChild(el("span", "when", opts.when));
+		if (isi.key && /\/(approved|pending)$/.test(isi.key)) li.appendChild(timeButton(isi));
 		li.title = urlFor(isi) || "";
 		li.addEventListener("click", function () { openIsi(isi); });
 		return li;
+	}
+
+	function timeButton(isi) {
+		var b = el("button", "tm", "⏳");
+		b.type = "button";
+		b.title = "Open " + (isi.isiID || isi.key) + " in Time Machine (every version from git history)";
+		b.addEventListener("click", function (e) {
+			e.stopPropagation();
+			location.href = "timemachine.html?key=" + encodeURIComponent(isi.key);
+		});
+		return b;
 	}
 
 	function emptyRow(text) { return el("li", "empty", text); }
@@ -417,6 +428,7 @@
 				var tb = downloadText(e.downloads && e.downloads.toptobottom, "top-to-bottom ZIP");
 				if (tray) acts.push("downloaded " + tray);
 				if (tb) acts.push((tray ? "" : "downloaded ") + tb);
+				if (e.packages) acts.push("built " + e.packages.names.join(", "));
 				if (acts.length) lines.push("  " + acts.join("; "));
 			});
 		} else {
@@ -453,6 +465,7 @@
 		renderResults();
 		renderFavorites();
 		renderPending();
+		renderPackageList();
 		renderRecent();
 		renderChanges();
 		renderDays();
@@ -463,163 +476,15 @@
 	}
 
 	/* -------------------------- repo folder scan -------------------------- */
-	function idb() {
-		return new Promise(function (res, rej) {
-			var r = indexedDB.open("myday", 1);
-			r.onupgradeneeded = function () { r.result.createObjectStore("kv"); };
-			r.onsuccess = function () { res(r.result); };
-			r.onerror = function () { rej(r.error); };
-		});
-	}
-	function idbReq(mode, fn) {
-		return idb().then(function (db) {
-			return new Promise(function (res, rej) {
-				var req = fn(db.transaction("kv", mode).objectStore("kv"));
-				req.onsuccess = function () { res(req.result); };
-				req.onerror = function () { rej(req.error); };
-			});
-		});
-	}
-	function idbGet(k) { return idbReq("readonly", function (s) { return s.get(k); }); }
-	function idbSet(k, v) { return idbReq("readwrite", function (s) { return s.put(v, k); }); }
-
-	function parseHistoryDate(str) {
-		var m = /(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2,4})/.exec(str || "");
-		if (!m) return 0;
-		var a = +m[1], b = +m[2], y = +m[3];
-		if (y < 100) y += 2000;
-		// The repo mostly uses M.D.YYYY, but some histories use D.M.YYYY.
-		var mon = a, day = b;
-		if (a > 12 && b <= 12) { mon = b; day = a; }
-		var d = new Date(y, mon - 1, day);
-		if (d.getMonth() !== mon - 1 || d.getDate() !== day) return 0;
-		// Ignore typo'd dates in the future.
-		if (d.getTime() > Date.now() + DAY) return 0;
-		return d.getTime();
-	}
-
-	function parseHistory(html) {
-		var doc = new DOMParser().parseFromString(html, "text/html");
-		var rows = doc.querySelectorAll("tr.data");
-		var best = null, byVersion = {};
-		Array.prototype.forEach.call(rows, function (tr) {
-			var cell = function (name) {
-				var c = tr.querySelector('td[data="' + name + '"]');
-				return c ? c : null;
-			};
-			var dateCell = cell("date approved");
-			var entry = {
-				date: dateCell ? dateCell.textContent.trim() : "",
-				version: cell("isi version") ? cell("isi version").textContent.trim() : "",
-				changes: cell("changes") ? Array.prototype.map.call(cell("changes").querySelectorAll("li"), function (li) {
-					return li.textContent.replace(/\s+/g, " ").trim();
-				}).filter(Boolean) : []
-			};
-			entry.ts = parseHistoryDate(entry.date);
-			if (!best || (entry.ts && entry.ts >= best.ts)) best = entry;
-			if (entry.version) byVersion[entry.version] = byVersion[entry.version] || entry;
-		});
-		if (best) best.byVersion = byVersion;
-		return best;
-	}
-
-	function hasViewer(lib) {
-		return lib.getDirectoryHandle("toptobottomviewer")
-			.then(function (v) { return v.getFileHandle("index.htm"); })
-			.then(function () { return true; }, function () { return false; });
-	}
-
-	async function readIsi(parts, files) {
-		var info = {
-			key: parts.join("/"),
-			isiID: parts[parts.length - 2],
-			client: parts.length > 2 ? parts[0] : "",
-			brand: parts.length > 3 ? parts.slice(1, -2).join(" / ") : "",
-			status: parts[parts.length - 1],
-			version: "", files: [], mtime: 0, history: null
-		};
-		for (var i = 0; i < files.length; i++) {
-			var fh = files[i];
-			if (fh.name.charAt(0) === ".") continue;
-			var f = await fh.getFile();
-			info.files.push({ name: fh.name, mtime: f.lastModified });
-			info.mtime = Math.max(info.mtime, f.lastModified);
-			if (fh.name === "isiText.js") {
-				var t = await f.text();
-				var v = /\bisiVer\s*=\s*["']([^"']+)["']/.exec(t);
-				var id = /\bisiID\s*=\s*["']([^"']+)["']/.exec(t);
-				if (v) info.version = v[1];
-				if (id) info.isiID = id[1];
-			} else if (fh.name === "history.htm") {
-				try { info.history = parseHistory(await f.text()); } catch (e) { /* ignore bad history */ }
-			}
-		}
-		// Keep only the history row for the current version (if any) to keep storage small.
-		if (info.history) {
-			var cur = info.history.byVersion[info.version];
-			delete info.history.byVersion;
-			if (cur && cur !== info.history) info.currentHistory = { version: cur.version, changes: cur.changes };
-		}
-		return info;
-	}
-
-	async function scanRepo(root, onProgress) {
-		var clients = root;
-		if (root.name !== "clients") {
-			try { clients = await root.getDirectoryHandle("clients"); }
-			catch (e) { throw new Error("That folder has no “clients” folder. Pick your Banners_TheBrief_ISIs folder (or its clients folder)."); }
-		}
-		var isis = {};
-		var count = 0;
-		async function walk(dir, parts, depth) {
-			if (depth > 8) return;
-			var dirs = [], files = [];
-			for await (var h of dir.values()) (h.kind === "directory" ? dirs : files).push(h);
-			var lib = dirs.filter(function (d) { return d.name === "lib"; })[0];
-			if (lib && parts.length >= 2 && await hasViewer(lib)) {
-				var info = await readIsi(parts, files);
-				isis[info.key] = info;
-				onProgress(++count);
-				return;
-			}
-			await Promise.all(dirs.filter(function (d) { return !SKIP_DIR.test(d.name); }).map(function (d) {
-				return walk(d, parts.concat(d.name), depth + 1);
-			}));
-		}
-		await walk(clients, [], 0);
-		return isis;
-	}
+	var idbGet = window.IsiRepo.idbGet, idbSet = window.IsiRepo.idbSet;
+	var parseHistory = window.IsiRepo.parseHistory, scanRepo = window.IsiRepo.scanRepo;
 
 	async function saveScan(isis, rootName) {
-		var now = Date.now();
-		var prev = state.scan;
-		var baseline = state.baseline;
-		// Version bumps compare against the last scan taken before today.
-		if (prev && prev.at < startOfDay(now)) {
-			var versions = {};
-			Object.keys(prev.isis).forEach(function (k) { versions[k] = prev.isis[k].version; });
-			baseline = { at: prev.at, versions: versions };
-		}
-		var scan = { at: now, root: rootName, isis: isis };
-		state.scan = scan;
-		state.baseline = baseline;
-		state.pendingSince = updatePendingSince(isis, now);
-		await chrome.storage.local.set({ scan: scan, baseline: baseline || null, pendingSince: state.pendingSince });
-	}
-
-	// Pending history has no approval date, so remember when each pending
-	// version was first seen. On the first scan (or a new pending version) the
-	// newest file time in the folder is the best estimate.
-	function updatePendingSince(isis, now) {
-		var next = {};
-		Object.keys(isis).forEach(function (k) {
-			var it = isis[k];
-			if (it.status !== "pending") return;
-			var prev = state.pendingSince[k];
-			if (prev && prev.version === it.version) next[k] = prev;
-			else next[k] = { at: Math.min(now, it.mtime || now), version: it.version };
-		});
-		return next;
+		var next = window.IsiRepo.nextScan(state, isis, rootName, Date.now());
+		state.scan = next.scan;
+		state.baseline = next.baseline;
+		state.pendingSince = next.pendingSince;
+		await chrome.storage.local.set({ scan: next.scan, baseline: next.baseline, pendingSince: next.pendingSince });
 	}
 
 	async function runScan() {
@@ -681,6 +546,317 @@
 		return perm;
 	}
 
+	/* ---------------------------- package builder ---------------------------- */
+	var BRIEF_DIR = "TheBrief zip";
+	var PKG_REQUIRED = ["config.js", "isiText.js", "history.htm", "index.html", "eachBanner.htm", "eachBannerMain.js"];
+	var pkg = { plan: null, busy: false };
+
+	function fmtSize(n) {
+		return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+	}
+
+	// Same files the repo's .gitignore leaves out, plus hidden files.
+	function isJunk(name) {
+		return name.charAt(0) === "." || /ds_store/i.test(name) || /^_?_?MACOSX$/i.test(name) ||
+			/^thumbs\.db$/i.test(name) || name.indexOf("~") >= 0;
+	}
+
+	async function isiDirHandle(key) {
+		var d = state.handle;
+		if (!d) throw new Error("Connect the repo folder first.");
+		if (d.name !== "clients") d = await d.getDirectoryHandle("clients");
+		var parts = key.split("/");
+		for (var i = 0; i < parts.length; i++) d = await d.getDirectoryHandle(parts[i]);
+		return d;
+	}
+
+	async function collectFiles(dir, prefix, out, skip) {
+		for await (var h of dir.values()) {
+			if (isJunk(h.name)) continue;
+			var path = prefix + h.name;
+			if (skip && skip(path)) continue;
+			if (h.kind === "directory") await collectFiles(h, path + "/", out, skip);
+			else out.push({ name: path, handle: h });
+		}
+		return out;
+	}
+
+	async function readText(handle) { return (await handle.getFile()).text(); }
+
+	async function inspectPackage(key) {
+		var it = state.scan && state.scan.isis[key];
+		if (!it) throw new Error("That ISI isn't in the last scan. Rescan and try again.");
+		var dir = await isiDirHandle(key);
+		var checks = [];
+		function add(level, text) { checks.push({ level: level, text: text }); }
+
+		var top = {};
+		for await (var h of dir.values()) top[h.name] = h;
+
+		var id = it.isiID, ver = "";
+		if (top["isiText.js"]) {
+			var t = await readText(top["isiText.js"]);
+			var mv = /\bisiVer\s*=\s*["']([^"']+)["']/.exec(t);
+			var mi = /\bisiID\s*=\s*["']([^"']+)["']/.exec(t);
+			if (mv) ver = mv[1];
+			if (mi) id = mi[1];
+		}
+		if (ver) add("ok", id + " v" + ver + " (from isiText.js)");
+		else add("error", top["isiText.js"] ? "isiText.js has no isiVer." : "isiText.js is missing.");
+
+		if (top["history.htm"] && ver) {
+			var hist = null;
+			try { hist = parseHistory(await readText(top["history.htm"])); } catch (e) { /* reported below */ }
+			var row = hist && hist.byVersion && hist.byVersion[ver];
+			if (!row) add("warn", "history.htm has no row for v" + ver + ".");
+			else if (it.status === "approved" && !row.ts) add("warn", "history.htm row for v" + ver + " has no valid approval date" + (row.date ? " (“" + row.date + "”)" : "") + ".");
+			else add("ok", "history.htm lists v" + ver + (row.date ? " (" + row.date + ")" : "") + ".");
+		}
+
+		var missing = PKG_REQUIRED.filter(function (n) { return !top[n]; });
+		if (missing.length) add("warn", "Missing files: " + missing.join(", ") + ".");
+		else add("ok", "All standard files are present.");
+		if (!top["lib"] || top["lib"].kind !== "directory") add("error", "The lib folder is missing; the package would not run.");
+		if (!top["TheBrief"] || top["TheBrief"].kind !== "directory") add("warn", "No TheBrief folder.");
+
+		var briefFiles = [];
+		var hasBrief = top[BRIEF_DIR] && top[BRIEF_DIR].kind === "directory";
+		if (hasBrief) await collectFiles(top[BRIEF_DIR], "", briefFiles);
+		var content = briefFiles.filter(function (f) { return !/\.zip$/i.test(f.name); });
+		var innerName = "";
+		if (!content.length) {
+			add("warn", "“" + BRIEF_DIR + "” has no files, so no thumbnail zip will be made. Use Download all tray in the viewer and put the files there.");
+		} else {
+			var images = content.filter(function (f) { return /\.(png|jpe?g|gif)$/i.test(f.name); });
+			add(images.length ? "ok" : "warn", images.length + " thumbnail image" + (images.length === 1 ? "" : "s") + " in “" + BRIEF_DIR + "”.");
+			if (!content.some(function (f) { return /\.(txt|html?)$/i.test(f.name) && !/startAutoscroll/i.test(f.name); })) add("warn", "No ISI text file (ISI_v…txt) in “" + BRIEF_DIR + "”.");
+			if (!content.some(function (f) { return /startAutoscroll/i.test(f.name); })) add("warn", "No startAutoscroll.txt in “" + BRIEF_DIR + "”.");
+			var stale = content.filter(function (f) { var m = /_v[._](\d+(?:\.\d+)+)/i.exec(f.name); return m && ver && m[1] !== ver; });
+			if (stale.length) {
+				add("warn", stale.length + " file" + (stale.length === 1 ? " is" : "s are") + " named for another version: " +
+					stale.slice(0, 4).map(function (f) { return f.name; }).join(", ") + (stale.length > 4 ? ", …" : "") + ".");
+			}
+			// Keep the separator style (v.1.0.7 or v_1.0.7) the ISI's existing zip uses.
+			var old = briefFiles.filter(function (f) { return /\.zip$/i.test(f.name) && f.name.indexOf("/") < 0; })[0];
+			var sm = old && /_v([._])\d/.exec(old.name);
+			innerName = id + "_v" + (sm ? sm[1] : ".") + ver + ".zip";
+			var oldOthers = briefFiles.filter(function (f) { return /\.zip$/i.test(f.name) && f.name !== innerName; });
+			add("info", (briefFiles.some(function (f) { return f.name === innerName; }) ? "Will replace " : "Will create ") + BRIEF_DIR + "/" + innerName +
+				(oldOthers.length ? " (older zip left as is: " + oldOthers.map(function (f) { return f.name; }).join(", ") + ")" : "") + ".");
+		}
+
+		var outName = it.status + ".zip";
+		if (top[outName]) {
+			var f = await top[outName].getFile();
+			add("info", "Will replace " + outName + " (" + fmtSize(f.size) + ", modified " + ago(f.lastModified) + ").");
+		} else {
+			add("info", "Will create " + outName + ".");
+		}
+
+		return {
+			key: key, it: it, dir: dir, id: id, ver: ver, outName: outName, innerName: innerName, innerFiles: content, checks: checks,
+			blocked: checks.some(function (c) { return c.level === "error"; })
+		};
+	}
+
+	// Not packaged: the TheBrief zip folder and any .txt file (ISI text, notes).
+	function isExcluded(path, outName) {
+		return path === outName || path === "_dev" || path.indexOf("_dev/") === 0 ||
+			path === BRIEF_DIR || path.indexOf(BRIEF_DIR + "/") === 0 || /\.txt$/i.test(path);
+	}
+
+	async function buildPackage(plan) {
+		var list = await collectFiles(plan.dir, "", [], function (path) { return isExcluded(path, plan.outName); });
+		var entries = [];
+		for (var i = 0; i < list.length; i++) {
+			var file = await list[i].handle.getFile();
+			entries.push({ name: list[i].name, bytes: new Uint8Array(await file.arrayBuffer()), mtime: file.lastModified });
+		}
+		entries.sort(byName);
+		var blob = await ZipBuilder.build(entries);
+
+		// The thumbnails package: the contents of "TheBrief zip", minus any existing zips.
+		var inner = null;
+		if (plan.innerName && plan.innerFiles.length) {
+			var ie = [];
+			for (var j = 0; j < plan.innerFiles.length; j++) {
+				var f2 = await plan.innerFiles[j].handle.getFile();
+				ie.push({ name: plan.innerFiles[j].name, bytes: new Uint8Array(await f2.arrayBuffer()), mtime: f2.lastModified });
+			}
+			ie.sort(byName);
+			inner = { blob: await ZipBuilder.build(ie), name: plan.innerName, files: ie.length };
+		}
+		return { blob: blob, files: entries.length, inner: inner };
+	}
+
+	function byName(a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; }
+
+	async function writeFile(dir, name, blob) {
+		var fh = await dir.getFileHandle(name, { create: true });
+		var w = await fh.createWritable();
+		try { await w.write(blob); } finally { await w.close(); }
+	}
+
+	function downloadBlob(blob, name) {
+		var a = document.createElement("a");
+		a.href = URL.createObjectURL(blob);
+		a.download = name;
+		document.body.appendChild(a);
+		a.click();
+		setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 15000);
+	}
+
+	function pkgStatus(text, isErr) {
+		var s = $("pkgStatus");
+		s.textContent = text || "";
+		s.classList.toggle("err", !!isErr);
+	}
+
+	function renderPackageList() {
+		var sel = $("pkgIsi");
+		var keep = sel.value;
+		sel.textContent = "";
+		if (!state.scan) {
+			sel.disabled = true;
+			$("pkgCheck").disabled = true;
+			var o = el("option", null, "Connect the repo folder first");
+			o.value = "";
+			sel.appendChild(o);
+			return;
+		}
+		sel.disabled = false;
+		$("pkgCheck").disabled = false;
+		var isis = state.scan.isis;
+		var keys = Object.keys(isis).sort(function (a, b) {
+			return String(isis[a].isiID).localeCompare(String(isis[b].isiID)) || isis[a].status.localeCompare(isis[b].status);
+		});
+		keys.forEach(function (k) {
+			var it = isis[k];
+			var o = el("option", null, it.isiID + " – " + it.status + (it.version ? " – v" + it.version : "") + (it.client ? "  (" + it.client + ")" : ""));
+			o.value = k;
+			sel.appendChild(o);
+		});
+		var pick = keep;
+		if (!pick || !isis[pick]) {
+			var pref = Object.keys(state.favorites).concat(state.recent.map(function (r) { return r.key; }));
+			pick = pref.filter(function (k) { return isis[k]; })[0] || keys[0];
+		}
+		sel.value = pick;
+	}
+
+	async function checkPackage() {
+		var key = $("pkgIsi").value;
+		var ul = $("pkgChecks");
+		ul.textContent = "";
+		$("pkgOptions").hidden = true;
+		pkg.plan = null;
+		pkgStatus("");
+		if (!key) return;
+		try {
+			var perm = await state.handle.queryPermission({ mode: "read" });
+			if (perm !== "granted") { pkgStatus("Reconnect the repo folder (“What changed since yesterday”) to check this package.", true); return; }
+			pkgStatus("Checking…");
+			var plan = await inspectPackage(key);
+			pkg.plan = plan;
+			plan.checks.forEach(function (c) { ul.appendChild(el("li", c.level, c.text)); });
+			$("pkgOptions").hidden = false;
+			$("pkgBuild").textContent = "Build " + plan.outName;
+			$("pkgBuild").disabled = plan.blocked;
+			pkgStatus(plan.blocked ? "Fix the errors above before building." : "");
+		} catch (err) {
+			pkgStatus("Couldn't check this ISI: " + (err && err.message ? err.message : err), true);
+		}
+	}
+
+	async function runBuild() {
+		var plan = pkg.plan;
+		if (!plan || pkg.busy) return;
+		var mode = $("pkgMode").value;
+		pkg.busy = true;
+		$("pkgBuild").disabled = true;
+		try {
+			// Must be requested straight from the click so Chrome can show the prompt.
+			if (mode === "save") {
+				var perm = await state.handle.requestPermission({ mode: "readwrite" });
+				if (perm !== "granted") {
+					pkgStatus("Write access wasn't granted. Choose “Download” instead, or allow editing when Chrome asks.", true);
+					return;
+				}
+			}
+			pkgStatus("Building " + plan.outName + "…");
+			var res = await buildPackage(plan);
+			var msg = plan.outName + ": " + res.files + " files, " + fmtSize(res.blob.size);
+			if (mode === "save") {
+				await writeFile(plan.dir, plan.outName, res.blob);
+				msg += " – saved in the ISI folder.";
+				if (res.inner) {
+					await writeFile(await plan.dir.getDirectoryHandle(BRIEF_DIR), res.inner.name, res.inner.blob);
+					msg += " Also saved " + BRIEF_DIR + "/" + res.inner.name + " (" + res.inner.files + " files, " + fmtSize(res.inner.blob.size) + ").";
+				}
+			} else {
+				downloadBlob(res.blob, plan.outName);
+				msg += " – downloaded.";
+				if (res.inner) {
+					setTimeout(function () { downloadBlob(res.inner.blob, res.inner.name); }, 600);
+					msg += " Also downloaded " + res.inner.name + " (" + res.inner.files + " files, " + fmtSize(res.inner.blob.size) + ").";
+				}
+			}
+			pkgStatus("✓ " + msg);
+			logPackage(plan, res.files, res.inner ? res.inner.name : "");
+		} catch (err) {
+			pkgStatus("Build failed: " + (err && err.message ? err.message : err), true);
+		} finally {
+			pkg.busy = false;
+			$("pkgBuild").disabled = !!(pkg.plan && pkg.plan.blocked);
+		}
+	}
+
+	function logPackage(plan, files, innerName) {
+		var it = plan.it;
+		try {
+			chrome.runtime.sendMessage({
+				type: "__trayExtActivity",
+				evt: {
+					type: "package", kind: plan.outName + (innerName ? " + " + innerName : ""), files: files, at: Date.now(),
+					isi: { key: plan.key, isiID: plan.id, client: it.client, brand: it.brand, status: it.status, version: plan.ver, url: "" }
+				}
+			}, function () { void chrome.runtime.lastError; });
+		} catch (e) { /* ignore */ }
+	}
+
+	/* ------------------------------ accordion ------------------------------ */
+	function setupAccordion() {
+		Array.prototype.forEach.call(document.querySelectorAll("section.card"), function (card) {
+			var h = card.querySelector(":scope > h2");
+			if (!h || card.id === "switcher") return;
+			card.classList.add("collapsible");
+			h.tabIndex = 0;
+			h.setAttribute("role", "button");
+			function apply() {
+				var c = !!state.collapsed[card.id];
+				card.classList.toggle("collapsed", c);
+				h.setAttribute("aria-expanded", c ? "false" : "true");
+				h.title = c ? "Click to expand" : "Click to collapse";
+			}
+			function toggle() {
+				if (state.collapsed[card.id]) delete state.collapsed[card.id];
+				else state.collapsed[card.id] = 1;
+				apply();
+				chrome.storage.local.set({ collapsed: state.collapsed });
+			}
+			h.addEventListener("click", toggle);
+			h.addEventListener("keydown", function (e) {
+				if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
+			});
+			card._applyCollapse = apply;
+			apply();
+		});
+	}
+
+	function applyAccordion() {
+		Array.prototype.forEach.call(document.querySelectorAll("section.card.collapsible"), function (c) { c._applyCollapse(); });
+	}
+
 	/* ------------------------------- events ------------------------------- */
 	function wire() {
 		var q = $("q");
@@ -700,6 +876,9 @@
 
 		$("connectBtn").addEventListener("click", connectFolder);
 		$("rescanBtn").addEventListener("click", runScan);
+		$("pkgIsi").addEventListener("change", checkPackage);
+		$("pkgCheck").addEventListener("click", checkPackage);
+		$("pkgBuild").addEventListener("click", runBuild);
 		$("daySelect").addEventListener("change", renderSummary);
 		$("incFiles").addEventListener("change", renderSummary);
 		$("copyBtn").addEventListener("click", function () {
@@ -728,6 +907,10 @@
 			if (area !== "local") return;
 			if (changes.recent) state.recent = changes.recent.newValue || [];
 			if (changes.activity) state.activity = changes.activity.newValue || {};
+			if (changes.collapsed) {
+				state.collapsed = changes.collapsed.newValue || {};
+				applyAccordion();
+			}
 			if (changes.favorites) {
 				state.favorites = changes.favorites.newValue || {};
 				renderFavRelated();
@@ -743,7 +926,9 @@
 
 	async function init() {
 		wire();
-		var data = await chrome.storage.local.get(["recent", "activity", "scan", "baseline", "baseUrl", "favorites", "pendingSince"]);
+		var data = await chrome.storage.local.get(["recent", "activity", "scan", "baseline", "baseUrl", "favorites", "pendingSince", "collapsed"]);
+		state.collapsed = data.collapsed || {};
+		setupAccordion();
 		state.favorites = data.favorites || {};
 		state.pendingSince = data.pendingSince || {};
 		state.recent = data.recent || [];
@@ -764,7 +949,7 @@
 	}
 
 	// Exposed for automated tests (scan a mock directory handle).
-	window.__myday = { scanRepo: scanRepo, saveScan: saveScan, renderAll: renderAll, buildSummary: buildSummary, toggleFavorite: toggleFavorite, computePending: computePending, state: state };
+	window.__myday = { scanRepo: scanRepo, saveScan: saveScan, renderAll: renderAll, buildSummary: buildSummary, toggleFavorite: toggleFavorite, computePending: computePending, inspectPackage: inspectPackage, buildPackage: buildPackage, state: state };
 
 	init();
 })();

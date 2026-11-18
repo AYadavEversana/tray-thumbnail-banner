@@ -1,8 +1,8 @@
 {
 	"manifest_version": 3,
 	"name": "Tray Thumbnail Downloader",
-	"version": "1.2.0",
-	"description": "Download tray and top-to-bottom ISI images from TheBrief toptobottomviewer pages, plus a My Day page: recent ISIs, quick switcher, what changed and a daily summary.",
+	"version": "1.3.0",
+	"description": "Download TheBrief tray and ISI images, plus My Day, an ISI Time Machine and a Mission Control wall screen.",
 	"permissions": [
 		"downloads",
 		"storage"

@@ -41,7 +41,7 @@ async function applyActivity(evt) {
 		versions: [], views: 0, downloads: {}, firstAt: evt.at
 	});
 	e.lastAt = evt.at;
-	e.url = isi.url;
+	e.url = isi.url || e.url;
 	if (isi.version && e.versions.indexOf(isi.version) < 0) e.versions.push(isi.version);
 	if (evt.type === "view") e.views++;
 	if (evt.type === "download") {
@@ -51,13 +51,19 @@ async function applyActivity(evt) {
 		dl.images += evt.images || 0;
 	}
 
+	if (evt.type === "package") {
+		const pk = (e.packages = e.packages || { count: 0, names: [] });
+		pk.count++;
+		if (evt.kind && pk.names.indexOf(evt.kind) < 0) pk.names.push(evt.kind);
+	}
+
 	const cutoff = dayKey(Date.now() - ACTIVITY_DAYS * 86400000);
 	Object.keys(activity).forEach((k) => { if (k < cutoff) delete activity[k]; });
 
 	const prev = recent.find((r) => r.key === isi.key);
 	const entry = Object.assign({}, prev || {}, {
 		key: isi.key, isiID: isi.isiID, client: isi.client, brand: isi.brand, status: isi.status,
-		version: isi.version || (prev && prev.version) || "", url: isi.url, at: evt.at
+		version: isi.version || (prev && prev.version) || "", url: isi.url || (prev && prev.url) || "", at: evt.at
 	});
 	const nextRecent = [entry].concat(recent.filter((r) => r.key !== isi.key)).slice(0, RECENT_MAX);
 
@@ -75,21 +81,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 	return true;
 });
 
-// Toolbar icon (or the panel's My Day button) opens or focuses the My Day page.
-async function openMyDay() {
-	const url = chrome.runtime.getURL("myday.html");
+// Toolbar icon (or the panel's buttons) opens or focuses an extension page.
+// With a query (e.g. Time Machine for one ISI) an open tab is pointed at it.
+async function openPage(page, query) {
+	const base = chrome.runtime.getURL(page);
+	const url = base + (query ? "?" + query : "");
 	try {
 		const contexts = await chrome.runtime.getContexts({ contextTypes: ["TAB"] });
-		const open = contexts.find((c) => c.documentUrl && c.documentUrl.startsWith(url) && c.tabId >= 0);
+		const open = contexts.find((c) => c.documentUrl && c.documentUrl.startsWith(base) && c.tabId >= 0);
 		if (open) {
-			const tab = await chrome.tabs.update(open.tabId, { active: true });
+			const tab = await chrome.tabs.update(open.tabId, query ? { active: true, url } : { active: true });
 			if (tab && tab.windowId != null) await chrome.windows.update(tab.windowId, { focused: true });
 			return;
 		}
 	} catch (e) { /* fall through and open a new tab */ }
 	await chrome.tabs.create({ url });
 }
+function openMyDay() { return openPage("myday.html"); }
+
+const PAGES = { myday: "myday.html", timemachine: "timemachine.html", mission: "mission.html" };
 chrome.action.onClicked.addListener(() => { openMyDay(); });
 chrome.runtime.onMessage.addListener((msg) => {
-	if (msg && msg.type === "__trayExtOpenMyDay") openMyDay();
+	if (!msg) return;
+	if (msg.type === "__trayExtOpenMyDay") openMyDay();
+	if (msg.type === "__trayExtOpenPage" && PAGES[msg.page]) {
+		openPage(PAGES[msg.page], msg.key ? "key=" + encodeURIComponent(msg.key) : "");
+	}
 });

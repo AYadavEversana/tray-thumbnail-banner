@@ -8,7 +8,7 @@ It works on **every brand/client** that uses the standard `toptobottomviewer`
 page, with no changes to the client files. Install it once and use it anywhere.
 
 The toolbar icon also opens **[My Day](#my-day-daily-dashboard)**. It offers a
-quick ISI switcher, favourites, a pending queue, your recent ISIs, what changed in the repo since yesterday,
+quick ISI switcher, favourites, a pending queue, a package (zip) builder, your recent ISIs, what changed in the repo since yesterday,
 and a copy-ready daily summary.
 
 ## How it works
@@ -87,6 +87,9 @@ Click the extension's **toolbar icon**, or the **📅 My Day** button at the
 bottom of the viewer panel, to open **My Day**. (To see the toolbar icon, pin
 the extension from Chrome's puzzle-piece menu.) It has these cards:
 
+Every card except the switcher can be **collapsed** by clicking its title
+(or Enter/Space when focused). Open/closed state is remembered.
+
 - **Quick ISI switcher:** type part of an ISI ID, client or brand (for example
   `lon` or `taiho`). Use ↑/↓ to move and **Enter** to open that ISI's
   top-to-bottom viewer in a new tab. Press `/` anywhere to jump to the search box.
@@ -118,6 +121,30 @@ the extension from Chrome's puzzle-piece menu.) It has these cards:
 
   When an ISI was bumped or approved, its latest history notes are shown too.
   Use **Rescan** to refresh.
+- **📦 Package builder:** builds `approved.zip` or `pending.zip` (plus the thumbnails zip) for any ISI
+  from your connected repo folder. Pick an ISI and it runs a quick check, then
+  you click **Build**:
+  - **Checks:** the version in `isiText.js`, that `history.htm` has a row (and an
+    approval date, for approved) for that version, the standard files, the
+    `lib` folder (a missing `lib` blocks the build), and the `TheBrief zip`
+    contents: thumbnails, the ISI text file, `startAutoscroll.txt`, and any
+    files still named for an older version.
+  - **Rebuild "TheBrief zip" first** (on by default): re-zips that folder into
+    `<ISI>_v.<version>.zip` so it matches the current thumbnails, then includes it
+    in the main zip. Older `.zip` files in that folder are left out and listed.
+  - **Contents:** everything in the status folder, except the zip being built,
+    hidden/junk files (`.DS_Store`, `__MACOSX`, `Thumbs.db`, `~` files) and `_dev`.
+    The file list matches the repo's existing zips.
+  - **Thumbnails zip:** every build also zips the contents of the `TheBrief zip`
+    folder (thumbnails, ISI text, `startAutoscroll.txt`) into
+    `<ISI ID>_v.<version>.zip`, e.g. `GIL_BIX_HCP_v.1.0.7.zip`. The version comes
+    from `isiText.js`, and the `v.` / `v_` separator follows the ISI's existing
+    zip. It is saved inside `TheBrief zip/` (older zips there are left as is),
+    or downloaded next to the main zip. The check also warns about missing
+    images/text files and files named for another version.
+  - **Output:** *Save into the ISI folder* replaces the zip in place (Chrome asks
+    once for write access to the folder), or choose *Download*.
+  - Builds show up in the daily summary.
 - **Daily summary:** a plain-text recap for any day. It lists the ISIs you
   viewed or downloaded, with times, versions, options and ZIP types. You can
   optionally add the repo files changed that day. Click **Copy summary** to
@@ -137,14 +164,65 @@ Limitations:
 - Chrome may ask you to re-allow folder access once per browser session.
 - Opening `file://` links requires *Allow access to file URLs* (install step 4).
 
+## ISI Time Machine
+
+Every committed version of one ISI on a single timeline, read straight from the
+repo's git history.
+
+Open it from the **⏳ Time Machine** button in the viewer panel, the ⏳ button
+on any My Day row, or the **⏳ Time Machine** link in the My Day header.
+
+- **Needs the repo root folder.** My Day must be connected to
+  `Banners_TheBrief_ISIs` itself (the folder that contains `.git`), not to
+  `clients`. The `.git` folder is read in the browser and is never modified;
+  no `git` install or server is needed.
+- **Timeline:** one point per distinct version (identical commits across
+  branches are merged). The latest point is tagged **= working folder**. If
+  files on disk differ from the last commit, an extra **uncommitted** point is
+  added. Click a point to view it; shift-click to pin it as the comparison
+  ("Compare with" does the same). Use ◀ / ▶ or the arrow keys to step, and
+  **Play** or the space bar to animate.
+- **Info card:** version, date, author, commit message, history.htm notes,
+  and a ⚠ warning when content changed without a version bump.
+- **Tray images** from `TheBrief zip` (including option subfolders):
+  *Side by side*, *Swipe*, *Difference* (changed pixels in magenta, with the
+  % changed) and *Blink*. Chips show which images were changed, added or removed.
+- **ISI copy** from `TheBrief zip/ISI_v….txt` (or `.html`): *Word diff*
+  (tick *Only changes* to collapse unchanged paragraphs) or *Rendered* side by side.
+- The **approved / pending** toggle switches between the two folders of the same ISI.
+
+## Mission Control (wall screen)
+
+A full-screen, read-only team dashboard for a TV or second monitor. Open it
+from the **🛰 Mission Control** link in the My Day header (or the Time Machine
+header). Press **F** or click **Full screen**.
+
+- **KPIs:** live ISIs, pending (coloured by age), approved in the last 7 days,
+  worked on today, images today and packages today.
+- **Pending pipeline:** age bars, with an alarm style at 7+ days and a warning
+  when the pending version is behind approved.
+- **Release radar:** releases per day over the last 30 days, from history.htm,
+  and the latest releases.
+- **Live activity feed** (today and yesterday), a **clients board** and a
+  scrolling **ticker**.
+- **Celebrations:** confetti when a new approved version appears or a package
+  is built.
+- The repo is rescanned every 5 minutes when folder access is granted; otherwise
+  the last My Day scan is shown. Click **Rescan** to re-allow access.
+
 ## Files
 
 | File | Purpose |
 |------|---------|
 | `manifest.json` | Extension manifest (MV3). Injects only on `*toptobottomviewer*` URLs. |
 | `content.js` | Builds the panel (top frame), captures each tray (preview frames), and logs viewer activity for My Day. |
-| `background.js` | Service worker. Saves downloads, stores My Day activity, and opens My Day from the toolbar icon. |
-| `myday.html` / `myday.css` / `myday.js` | The My Day dashboard (switcher, favourites, pending queue, recent ISIs, changes, daily summary). |
+| `background.js` | Service worker. Saves downloads, stores My Day activity, and opens My Day, Time Machine and Mission Control. |
+| `myday.html` / `myday.css` / `myday.js` | The My Day dashboard (switcher, favourites, pending queue, package builder, recent ISIs, changes, daily summary). |
+| `zip.js` | Small ZIP writer used by the package builder. |
+| `repo.js` | Shared repo scan, history.htm parsing and storage helpers (My Day and Mission Control). |
+| `gitreader.js` | Read-only reader for the repo's `.git` packs (used by Time Machine). |
+| `timemachine.html` / `timemachine.css` / `timemachine.js` | The ISI Time Machine. |
+| `mission.html` / `mission.css` / `mission.js` | The Mission Control wall screen. |
 | `vendor/html2canvas.min.js` | Bundled renderer (v1.4.1). |
 
 ## Notes / troubleshooting

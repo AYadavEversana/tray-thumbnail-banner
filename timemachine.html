@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>ISI Time Machine</title>
+	<link rel="stylesheet" href="timemachine.css">
+</head>
+<body>
+	<header>
+		<h1>⏳ ISI Time Machine</h1>
+		<div class="pick">
+			<input id="isiInput" list="isiList" type="search" spellcheck="false" autocomplete="off"
+				placeholder="ISI, e.g. TAI_LON_HCP">
+			<datalist id="isiList"></datalist>
+			<div id="statusToggle" class="seg">
+				<button type="button" data-status="approved">approved</button>
+				<button type="button" data-status="pending">pending</button>
+			</div>
+		</div>
+		<nav>
+			<a href="myday.html">📅 My Day</a>
+			<a href="mission.html">🛰 Mission Control</a>
+		</nav>
+	</header>
+
+	<section id="gate" hidden>
+		<p id="gateText"></p>
+		<button id="gateBtn" type="button" class="primary"></button>
+	</section>
+
+	<div id="loading" class="hint"></div>
+
+	<main id="app" hidden>
+		<section id="timelineCard" class="card">
+			<div class="row">
+				<button id="prevBtn" type="button" title="Older version (←)">◀</button>
+				<button id="playBtn" type="button" title="Play through every version">▶ Play</button>
+				<button id="nextBtn" type="button" title="Newer version (→)">▶</button>
+				<label class="compare">Compare with
+					<select id="baseSelect"></select>
+				</label>
+				<span id="pathLabel" class="hint"></span>
+			</div>
+			<div id="timeline"></div>
+		</section>
+
+		<section id="infoCard" class="card">
+			<div id="info"></div>
+		</section>
+
+		<section id="visualCard" class="card">
+			<div class="row">
+				<h2>Tray images</h2>
+				<div id="modes" class="seg">
+					<button type="button" data-mode="side">Side by side</button>
+					<button type="button" data-mode="swipe">Swipe</button>
+					<button type="button" data-mode="diff">Difference</button>
+					<button type="button" data-mode="blink">Blink</button>
+				</div>
+				<span id="pixelStat" class="hint"></span>
+			</div>
+			<div id="chips"></div>
+			<div id="stage"></div>
+		</section>
+
+		<section id="textCard" class="card">
+			<div class="row">
+				<h2>ISI copy</h2>
+				<div id="textModes" class="seg">
+					<button type="button" data-text="diff">Word diff</button>
+					<button type="button" data-text="rendered">Rendered</button>
+				</div>
+				<label><input id="onlyChanges" type="checkbox" checked> Only changes</label>
+				<span id="textStat" class="hint"></span>
+			</div>
+			<div id="textOut"></div>
+		</section>
+	</main>
+
+	<script src="repo.js"></script>
+	<script src="gitreader.js"></script>
+	<script src="timemachine.js"></script>
+</body>
+</html>

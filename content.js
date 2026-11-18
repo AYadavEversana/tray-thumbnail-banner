@@ -1025,6 +1025,19 @@
 		});
 		bar.appendChild(mdBtn);
 
+		var tmBtn = makeButton("⏳ Time Machine – every version of this ISI");
+		tmBtn.style.marginTop = "6px";
+		tmBtn.style.background = "#fff";
+		tmBtn.style.color = "#094548";
+		tmBtn.style.border = "1px solid #094548";
+		tmBtn.addEventListener("mouseover", function () { tmBtn.style.background = "#e6f0f0"; });
+		tmBtn.addEventListener("mouseout", function () { tmBtn.style.background = "#fff"; });
+		tmBtn.addEventListener("click", function () {
+			try { chrome.runtime.sendMessage({ type: "__trayExtOpenPage", page: "timemachine", key: viewerInfo().key }); }
+			catch (e) { setStatus("Reload this page after updating the extension."); }
+		});
+		bar.appendChild(tmBtn);
+
 		var status = document.createElement("div");
 		status.id = "__trayExtStatus";
 		status.style.cssText = "margin-top:8px;font-size:11px;color:#444;min-height:14px;";

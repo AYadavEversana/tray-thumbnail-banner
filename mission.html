@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>Mission Control – ISIs</title>
+	<link rel="stylesheet" href="mission.css">
+</head>
+<body>
+	<header>
+		<div class="brand">
+			<span class="logo">🛰</span>
+			<div>
+				<h1>MISSION CONTROL</h1>
+				<div class="sub"><span class="live"></span><span id="liveText">LIVE</span> · <span id="scanAge"></span></div>
+			</div>
+		</div>
+		<div class="clock">
+			<div id="clock"></div>
+			<div id="dateLine"></div>
+		</div>
+		<nav>
+			<button id="rescanBtn" type="button" title="Rescan the repo folder now">⟳ Rescan</button>
+			<button id="fsBtn" type="button" title="Full screen (F)">⛶ Full screen</button>
+			<a href="myday.html">📅 My Day</a>
+			<a href="timemachine.html">⏳ Time Machine</a>
+		</nav>
+	</header>
+
+	<div id="notice" hidden></div>
+
+	<section id="kpis">
+		<div class="kpi" data-k="live"><div class="num">–</div><div class="label">ISIs live (approved)</div><div class="foot"></div></div>
+		<div class="kpi" data-k="pending"><div class="num">–</div><div class="label">Pending approval</div><div class="foot"></div></div>
+		<div class="kpi" data-k="week"><div class="num">–</div><div class="label">Approved in last 7 days</div><div class="foot"></div></div>
+		<div class="kpi" data-k="touched"><div class="num">–</div><div class="label">ISIs worked on today</div><div class="foot"></div></div>
+		<div class="kpi" data-k="images"><div class="num">–</div><div class="label">Images exported today</div><div class="foot"></div></div>
+		<div class="kpi" data-k="packages"><div class="num">–</div><div class="label">Packages built today</div><div class="foot"></div></div>
+	</section>
+
+	<main>
+		<section class="panel" id="pipelinePanel">
+			<h2>Pending pipeline <span id="pipeCount"></span></h2>
+			<div class="scroller"><div id="pipeline"></div></div>
+		</section>
+
+		<section class="panel" id="radarPanel">
+			<h2>Release radar <span class="dim">· last 30 days</span></h2>
+			<div id="radar"></div>
+			<ul id="releases"></ul>
+		</section>
+
+		<section class="panel" id="feedPanel">
+			<h2>Live activity</h2>
+			<div class="scroller"><ul id="feed"></ul></div>
+		</section>
+
+		<section class="panel" id="clientsPanel">
+			<h2>Clients</h2>
+			<div class="scroller"><div id="clients"></div></div>
+		</section>
+	</main>
+
+	<footer><div id="ticker"><span id="tickerText"></span></div></footer>
+
+	<div id="celebrate" hidden>
+		<canvas id="confetti"></canvas>
+		<div class="toast">
+			<div class="big" id="celebrateTitle"></div>
+			<div class="small" id="celebrateSub"></div>
+		</div>
+	</div>
+
+	<script src="repo.js"></script>
+	<script src="mission.js"></script>
+</body>
+</html>
