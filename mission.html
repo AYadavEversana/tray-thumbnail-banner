@@ -19,8 +19,14 @@
 			<div id="dateLine"></div>
 		</div>
 		<nav>
-			<button id="rescanBtn" type="button" title="Rescan the repo folder now">⟳ Rescan</button>
-			<button id="fsBtn" type="button" title="Full screen (F)">⛶ Full screen</button>
+			<div id="scenes" title="Scenes: keys 1-3"></div>
+			<button id="rotateBtn" type="button" title="Auto-rotate scenes (R)">⟲</button>
+			<button id="notifyBtn" type="button" title="Desktop alerts while this page is open (N)">🔔</button>
+			<button id="themeBtn" type="button" title="Dark / light theme (T)">◐</button>
+			<button id="largeBtn" type="button" title="Larger text for far-away screens (L)">A+</button>
+			<button id="kioskBtn" type="button" title="Kiosk mode for an unattended TV (K)">🖥</button>
+			<button id="rescanBtn" type="button" title="Rescan the repo folder now" aria-label="Rescan">⟳</button>
+			<button id="fsBtn" type="button" title="Full screen (F)">⛶</button>
 			<a href="myday.html">📅 My Day</a>
 			<a href="timemachine.html">⏳ Time Machine</a>
 		</nav>
@@ -37,7 +43,19 @@
 		<div class="kpi" data-k="packages"><div class="num">–</div><div class="label">Packages built today</div><div class="foot"></div></div>
 	</section>
 
+	<div id="rotateBar" hidden><div></div></div>
+
 	<main>
+		<section class="panel" id="attentionPanel">
+			<h2>Needs attention <span id="attnCount"></span></h2>
+			<div class="scroller"><ul id="attention"></ul></div>
+		</section>
+
+		<section class="panel" id="speedPanel">
+			<h2>Approval speed <span class="dim" id="speedWindow"></span></h2>
+			<div class="scroller" id="speed"></div>
+		</section>
+
 		<section class="panel" id="pipelinePanel">
 			<h2>Pending pipeline <span id="pipeCount"></span></h2>
 			<div class="scroller"><div id="pipeline"></div></div>
@@ -62,6 +80,8 @@
 
 	<footer><div id="ticker"><span id="tickerText"></span></div></footer>
 
+	<div id="kioskHint" hidden></div>
+
 	<div id="celebrate" hidden>
 		<canvas id="confetti"></canvas>
 		<div class="toast">
@@ -71,6 +91,8 @@
 	</div>
 
 	<script src="repo.js"></script>
+	<script src="gitreader.js"></script>
+	<script src="approval.js"></script>
 	<script src="mission.js"></script>
 </body>
 </html>

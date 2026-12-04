@@ -207,6 +207,20 @@ header). Press **F** or click **Full screen**.
   scrolling **ticker**.
 - **Celebrations:** confetti when a new approved version appears or a package
   is built.
+- **Scenes:** Overview, Attention and Team. Switch with the buttons or keys
+  **1–3**. **Rotate (R)** cycles them every 30 seconds and skips Attention when
+  nothing needs it.
+- **Needs attention:** pending ISIs waiting 7+ days, behind approved, or with no
+  approved version, with the most urgent first.
+- **Approval speed:** median and average time from pending to approved (last 90
+  days) and the slowest clients, calculated from git history. It needs the repo
+  root folder (the one containing `.git`); the result is cached.
+- **Desktop alerts (N):** a Chrome notification for new approvals and newly
+  overdue ISIs. They fire only while the Mission Control page is open.
+- **Theme (T)** dark/light and **Large (L)** bigger text for far-away screens.
+- **Kiosk (K)** or `mission.html?kiosk=1`: hides the controls, keeps rotating,
+  holds the screen awake and hides the idle cursor. Chrome needs one click
+  after a reload to re-enter full screen and re-allow folder access.
 - The repo is rescanned every 5 minutes when folder access is granted; otherwise
   the last My Day scan is shown. Click **Rescan** to re-allow access.
 
@@ -222,6 +236,7 @@ header). Press **F** or click **Full screen**.
 | `repo.js` | Shared repo scan, history.htm parsing and storage helpers (My Day and Mission Control). |
 | `gitreader.js` | Read-only reader for the repo's `.git` packs (used by Time Machine). |
 | `timemachine.html` / `timemachine.css` / `timemachine.js` | The ISI Time Machine. |
+| `approval.js` | Approval-speed statistics from git history. |
 | `mission.html` / `mission.css` / `mission.js` | The Mission Control wall screen. |
 | `vendor/html2canvas.min.js` | Bundled renderer (v1.4.1). |
 

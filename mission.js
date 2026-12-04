@@ -3,13 +3,25 @@
  * pipeline by age, a release radar, live activity from the viewer panels and a
  * per-client board. Updates instantly from chrome.storage, rescans the repo
  * folder every few minutes (if access was granted) and celebrates new approvals.
+ * Also: rotating scenes, a "needs attention" list, approval speed from git history,
+ * desktop alerts, light/large display modes and an unattended kiosk mode.
  */
 (function () {
 	"use strict";
 
 	var DAY = 86400000;
 	var RESCAN_MS = 5 * 60000;
-	var state = { scan: null, pendingSince: {}, activity: {}, favorites: {}, seen: null, handle: null, scanning: false, shown: {} };
+	var ROTATE_MS = 30000;
+	var SCENES = [
+		{ id: "overview", name: "Overview", panels: ["pipelinePanel", "radarPanel", "feedPanel", "clientsPanel"] },
+		{ id: "attention", name: "Attention", panels: ["attentionPanel", "speedPanel", "radarPanel"] },
+		{ id: "team", name: "Team", panels: ["feedPanel", "clientsPanel", "speedPanel", "radarPanel"] }
+	];
+	var state = {
+		scan: null, pendingSince: {}, activity: {}, favorites: {}, seen: null, handle: null, scanning: false, shown: {},
+		settings: { theme: "dark", large: false, rotate: false, notify: false }, scene: 0, sceneAt: Date.now(),
+		kiosk: false, notified: {}, approval: null, approvalMsg: "", approvalBusy: false, ready: false
+	};
 
 	function $(id) { return document.getElementById(id); }
 	function el(tag, cls, text) {
@@ -272,14 +284,269 @@
 		}
 	}
 
+	function fmtDays(d) { return d < 1 ? "<1 d" : (Math.round(d * 10) / 10) + " d"; }
+
+	function renderAttention() {
+		var ul = $("attention");
+		ul.textContent = "";
+		var rows = [];
+		pendingList().forEach(function (p) {
+			var chips = [], sev = 0;
+			if (p.days >= 7) { chips.push({ t: "waiting " + p.days + " days", c: "bad" }); sev = 3; }
+			else if (p.days >= 3) { chips.push({ t: "aging: " + p.days + " days", c: "warn" }); sev = 2; }
+			if (p.stale) {
+				chips.push({ t: p.cmp === 0 ? "same version as approved" : "older than approved v" + p.approved.version, c: "bad" });
+				sev = 3;
+			}
+			if (!p.approved && p.days >= 3) chips.push({ t: "no approved version yet", c: "warn" });
+			if (!chips.length) return;
+			var score = p.days + (p.stale ? 20 : 0) + (state.favorites[p.key] ? 5 : 0);
+			rows.push({ p: p, chips: chips, sev: sev, score: score });
+		});
+		rows.sort(function (a, b) { return b.score - a.score; });
+		$("attnCount").textContent = state.scan ? "(" + rows.length + ")" : "";
+		if (!state.scan) { ul.appendChild(el("li", "empty", "Connect the repo folder in My Day.")); return; }
+		if (!rows.length) { ul.appendChild(el("li", "empty big", "Nothing needs attention 🎉")); return; }
+		rows.forEach(function (r) {
+			var li = el("li");
+			li.appendChild(el("span", "sev " + (r.sev >= 3 ? "bad" : "warn")));
+			var mid = el("div");
+			var top = el("div");
+			top.appendChild(el("span", "aid", r.p.it.isiID));
+			top.appendChild(el("span", "aver", "v" + (r.p.it.version || "?")));
+			if (state.favorites[r.p.key]) top.appendChild(el("span", "fav2", " ★"));
+			mid.appendChild(top);
+			mid.appendChild(el("div", "ameta", [r.p.it.client, r.p.it.brand].filter(Boolean).join(" / ")));
+			var chips = el("div", "chips");
+			r.chips.forEach(function (c) { chips.appendChild(el("span", "chip " + c.c, c.t)); });
+			mid.appendChild(chips);
+			li.appendChild(mid);
+			var d = el("div", "adays " + (r.p.days >= 7 ? "bad" : r.p.days >= 3 ? "warn" : ""), String(r.p.days));
+			d.appendChild(el("small", "", r.p.days === 1 ? "day" : "days"));
+			li.appendChild(d);
+			ul.appendChild(li);
+		});
+	}
+
+	function renderSpeed() {
+		var box = $("speed");
+		box.textContent = "";
+		var a = state.approval;
+		if (!a || !a.rows.length) {
+			$("speedWindow").textContent = "";
+			box.appendChild(el("div", "empty", state.approvalMsg || (state.approvalBusy ? "Reading git history…" :
+				"Approval timing appears once the repo root folder is connected in My Day.")));
+			return;
+		}
+		var sum = window.ApprovalStats.summarize(a.rows, 90, Date.now());
+		$("speedWindow").textContent = sum.windowDays ? "· last " + sum.windowDays + " days" : "· all time";
+		var big = el("div", "sbig");
+		[[fmtDays(sum.median), "median pending → approved"], [fmtDays(sum.avg), "average"], [String(sum.count), "versions measured"]].forEach(function (x) {
+			var cell = el("div");
+			cell.appendChild(el("div", "v", x[0]));
+			cell.appendChild(el("div", "l", x[1]));
+			big.appendChild(cell);
+		});
+		box.appendChild(big);
+		box.appendChild(el("div", "sub2", "Average by client (slowest first)"));
+		var max = Math.max.apply(null, sum.perClient.map(function (c) { return c.avg; }).concat([1]));
+		sum.perClient.slice(0, 6).forEach(function (c) {
+			var row = el("div", "sbar" + (c.avg >= 7 ? " slow" : ""));
+			row.appendChild(el("span", "cname", c.client));
+			var tr = el("div", "track"), f = el("div", "fill");
+			f.style.width = Math.max(4, (c.avg / max) * 100) + "%";
+			tr.appendChild(f);
+			row.appendChild(tr);
+			row.appendChild(el("span", "n", fmtDays(c.avg) + " · " + c.count));
+			box.appendChild(row);
+		});
+		box.appendChild(el("div", "sub2", "Slowest approvals"));
+		sum.slowest.forEach(function (r) {
+			var row = el("div", "slow-row");
+			row.appendChild(el("b", "", r.id + " v" + r.version));
+			row.appendChild(el("span", "", fmtDays(r.days)));
+			box.appendChild(row);
+		});
+		if (state.approvalMsg) box.appendChild(el("div", "empty", state.approvalMsg));
+	}
+
+	async function refreshApproval() {
+		if (state.approvalBusy || !state.handle || !state.scan || !window.GitRepo) return;
+		if ((await permission()) !== "granted") return;
+		if (state.handle.name === "clients") {
+			state.approvalMsg = "Connect the repo root folder (the one that holds .git) in My Day to measure approval speed.";
+			renderSpeed();
+			return;
+		}
+		state.approvalBusy = true;
+		renderSpeed();
+		try {
+			var git = await window.GitRepo.open(state.handle);
+			var refs = await git.refs({ exclude: /^refs\/(agents|stash)\b/ });
+			var bases = {};
+			Object.keys(isis()).forEach(function (k) { bases[k.replace(/\/(approved|pending)$/, "")] = 1; });
+			bases = Object.keys(bases);
+			var sig = window.ApprovalStats.signature(refs) + "|" + bases.length;
+			if (!state.approval || state.approval.sig !== sig) {
+				var commits = await git.commits(refs);
+				var rows = await window.ApprovalStats.compute(git, commits, bases);
+				state.approval = { sig: sig, at: Date.now(), rows: rows };
+				await chrome.storage.local.set({ approvalStats: state.approval });
+			}
+			state.approvalMsg = "";
+		} catch (err) {
+			state.approvalMsg = "Approval speed unavailable: " + (err && err.message ? err.message : err);
+		} finally {
+			state.approvalBusy = false;
+			renderSpeed();
+		}
+	}
+
+	/* ------------------------------ scenes ------------------------------ */
+	function applyScene(i) {
+		state.scene = (i + SCENES.length) % SCENES.length;
+		state.sceneAt = Date.now();
+		var sc = SCENES[state.scene];
+		document.querySelector("main").dataset.scene = sc.id;
+		document.querySelectorAll("main .panel").forEach(function (p) { p.hidden = sc.panels.indexOf(p.id) < 0; });
+		document.querySelectorAll("#scenes button").forEach(function (b, n) { b.classList.toggle("on", n === state.scene); });
+		document.querySelectorAll(".scroller").forEach(function (s) { s.scrollTop = 0; s._scroll = null; });
+	}
+
+	function attentionCount() {
+		return pendingList().filter(function (p) { return p.days >= 3 || p.stale; }).length;
+	}
+
+	function rotating() { return state.kiosk || state.settings.rotate; }
+
+	function rotateTick() {
+		var bar = $("rotateBar");
+		bar.hidden = !rotating();
+		if (!rotating()) return;
+		var p = Math.min(1, (Date.now() - state.sceneAt) / ROTATE_MS);
+		bar.firstElementChild.style.width = p * 100 + "%";
+		if (p < 1) return;
+		var next = state.scene + 1;
+		if (SCENES[next % SCENES.length].id === "attention" && !attentionCount()) next++;
+		applyScene(next);
+	}
+
+	/* ------------------------------ settings ------------------------------ */
+	function applySettings() {
+		document.body.classList.toggle("light", state.settings.theme === "light");
+		document.documentElement.classList.toggle("large", !!state.settings.large);
+		$("themeBtn").classList.toggle("on", state.settings.theme === "light");
+		$("largeBtn").classList.toggle("on", !!state.settings.large);
+		$("rotateBtn").classList.toggle("on", !!state.settings.rotate);
+		$("notifyBtn").classList.toggle("on", !!state.settings.notify);
+		$("kioskBtn").classList.toggle("on", state.kiosk);
+	}
+
+	function saveSettings() {
+		applySettings();
+		chrome.storage.local.set({ missionSettings: state.settings });
+	}
+
+	/* ------------------------------ desktop alerts ------------------------------ */
+	var iconUrl = "";
+	function icon() {
+		if (iconUrl) return iconUrl;
+		var c = document.createElement("canvas");
+		c.width = c.height = 128;
+		var g = c.getContext("2d");
+		var grad = g.createLinearGradient(0, 0, 128, 128);
+		grad.addColorStop(0, "#14b8a6");
+		grad.addColorStop(1, "#7c3aed");
+		g.fillStyle = grad;
+		g.fillRect(0, 0, 128, 128);
+		g.font = "80px sans-serif";
+		g.textAlign = "center";
+		g.textBaseline = "middle";
+		g.fillText("🛰", 64, 70);
+		iconUrl = c.toDataURL("image/png");
+		return iconUrl;
+	}
+
+	function notify(id, title, message) {
+		try {
+			chrome.notifications.create(id, { type: "basic", iconUrl: icon(), title: title, message: message, priority: 1 });
+		} catch (e) { /* notifications unavailable */ }
+	}
+
+	// Alert keys remember what was already announced, so each event fires once.
+	function alertKeys() {
+		var out = [];
+		pendingList().forEach(function (p) {
+			if (p.days >= 7) out.push({ k: "old|" + p.key + "|" + (p.since ? startOfDay(p.since) : 0), text: "⏰ " + p.it.isiID + " has been pending " + p.days + " days" });
+			if (p.stale) out.push({ k: "stale|" + p.key + "|" + p.it.version, text: "⚠ " + p.it.isiID + " pending v" + p.it.version + (p.cmp === 0 ? " is the same version as approved" : " is older than approved v" + p.approved.version) });
+		});
+		return out;
+	}
+
+	function checkAlerts(baseline) {
+		if (!state.settings.notify || !state.ready) return;
+		var fresh = alertKeys().filter(function (a) { return !state.notified[a.k]; });
+		if (!fresh.length) return;
+		fresh.forEach(function (a) { state.notified[a.k] = Date.now(); });
+		chrome.storage.local.set({ missionNotified: state.notified });
+		if (baseline) return;
+		if (fresh.length <= 3) fresh.forEach(function (a) { notify(a.k, "Mission Control", a.text); });
+		else notify("batch|" + Date.now(), "Mission Control", fresh.length + " ISIs need attention:\n" + fresh.slice(0, 3).map(function (a) { return a.text; }).join("\n"));
+	}
+
+	function toggleNotify() {
+		state.settings.notify = !state.settings.notify;
+		saveSettings();
+		if (state.settings.notify) {
+			checkAlerts(true);
+			notify("on", "Mission Control alerts are on", "You'll be notified about ISIs pending 7+ days, version mismatches and new approvals while this page is open.");
+		}
+	}
+
+	/* ------------------------------ kiosk ------------------------------ */
+	var wake = null, idleTimer = 0;
+	async function holdScreen() {
+		try { if (navigator.wakeLock && state.kiosk && !wake) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", function () { wake = null; }); } } catch (e) { wake = null; }
+	}
+
+	function setKiosk(on) {
+		state.kiosk = on;
+		document.body.classList.toggle("kiosk", on);
+		var u = new URL(location.href);
+		if (on) u.searchParams.set("kiosk", "1"); else u.searchParams.delete("kiosk");
+		history.replaceState(null, "", u);
+		if (on) {
+			holdScreen();
+			if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () {});
+			state.sceneAt = Date.now();
+			updateNotice();
+		} else {
+			if (wake) { wake.release(); wake = null; }
+			if (document.fullscreenElement) document.exitFullscreen();
+			$("kioskHint").hidden = true;
+			document.body.classList.remove("idle");
+		}
+		applySettings();
+		rotateTick();
+	}
+
+	function wakeKiosk() {
+		document.body.classList.remove("idle");
+		clearTimeout(idleTimer);
+		if (state.kiosk) idleTimer = setTimeout(function () { document.body.classList.add("idle"); }, 3000);
+	}
+
 	function renderAll() {
 		renderKpis();
 		renderPipeline();
+		renderAttention();
+		renderSpeed();
 		renderRadar();
 		renderFeed();
 		renderClients();
 		renderTicker();
 		tick();
+		checkAlerts();
 	}
 
 	/* ------------------------------ celebrations ------------------------------ */
@@ -309,6 +576,7 @@
 		state.seen = now;
 		await chrome.storage.local.set({ missionSeen: now });
 		if (wins.length) {
+			if (state.settings.notify) notify("rel|" + Date.now(), "🚀 New approved version", wins.slice(0, 3).map(function (w) { return w.isiID + " v" + w.version; }).join(", ") + (wins.length > 3 ? " +" + (wins.length - 3) + " more" : ""));
 			celebrate("🚀 " + wins[0].isiID + " v" + wins[0].version + (wins[0].isNew ? " is live" : " approved"),
 				wins.length > 1 ? "+" + (wins.length - 1) + " more: " + wins.slice(1).map(function (w) { return w.isiID; }).join(", ") : "New approved version in the repo");
 		}
@@ -384,6 +652,9 @@
 			};
 		}
 		$("rescanBtn").hidden = perm !== "granted";
+		var hint = $("kioskHint");
+		hint.hidden = !(state.kiosk && perm !== "granted");
+		if (!hint.hidden) hint.textContent = perm === "none" ? "Connect the repo folder in My Day to light up the wall." : "Tap anywhere to reconnect the repo folder.";
 		return perm;
 	}
 
@@ -397,6 +668,7 @@
 			var next = window.IsiRepo.nextScan(stored, found, state.handle.name, Date.now());
 			// storage.onChanged re-renders the wall.
 			await chrome.storage.local.set({ scan: next.scan, baseline: next.baseline, pendingSince: next.pendingSince });
+			refreshApproval();
 		} catch (err) {
 			$("notice").hidden = false;
 			$("notice").textContent = "Rescan failed: " + (err && err.message ? err.message : err);
@@ -425,7 +697,20 @@
 	}
 
 	async function init() {
-		var data = await chrome.storage.local.get(["scan", "pendingSince", "activity", "favorites", "missionSeen"]);
+		var data = await chrome.storage.local.get(["scan", "pendingSince", "activity", "favorites", "missionSeen", "missionSettings", "missionNotified", "approvalStats"]);
+		state.settings = Object.assign(state.settings, data.missionSettings || {});
+		state.notified = data.missionNotified || {};
+		state.approval = data.approvalStats || null;
+		state.kiosk = new URLSearchParams(location.search).get("kiosk") === "1";
+		document.body.classList.toggle("kiosk", state.kiosk);
+		SCENES.forEach(function (sc, i) {
+			var b = el("button", "", sc.name);
+			b.type = "button";
+			b.addEventListener("click", function () { applyScene(i); });
+			$("scenes").appendChild(b);
+		});
+		applySettings();
+		applyScene(0);
 		state.scan = data.scan || null;
 		state.pendingSince = data.pendingSince || {};
 		state.activity = data.activity || {};
@@ -434,10 +719,14 @@
 		renderAll();
 		await checkReleases();
 		await loadHandle();
+		state.ready = true;
+		if (state.kiosk) { holdScreen(); wakeKiosk(); updateNotice(); }
+		refreshApproval();
 
 		chrome.storage.onChanged.addListener(function (changes, area) {
 			if (area !== "local") return;
 			var relevant = false;
+			if (changes.missionSettings && changes.missionSettings.newValue) { state.settings = Object.assign(state.settings, changes.missionSettings.newValue); applySettings(); }
 			if (changes.scan) { state.scan = changes.scan.newValue || null; relevant = true; }
 			if (changes.pendingSince) { state.pendingSince = changes.pendingSince.newValue || {}; relevant = true; }
 			if (changes.favorites) { state.favorites = changes.favorites.newValue || {}; relevant = true; }
@@ -453,10 +742,34 @@
 		});
 
 		$("fsBtn").addEventListener("click", toggleFullscreen);
+		$("rotateBtn").addEventListener("click", function () { state.settings.rotate = !state.settings.rotate; state.sceneAt = Date.now(); saveSettings(); });
+		$("notifyBtn").addEventListener("click", toggleNotify);
+		$("themeBtn").addEventListener("click", function () { state.settings.theme = state.settings.theme === "light" ? "dark" : "light"; saveSettings(); });
+		$("largeBtn").addEventListener("click", function () { state.settings.large = !state.settings.large; saveSettings(); });
+		$("kioskBtn").addEventListener("click", function () { setKiosk(!state.kiosk); });
+		document.addEventListener("mousemove", wakeKiosk);
+		document.addEventListener("visibilitychange", function () { if (!document.hidden) holdScreen(); });
+		// In kiosk mode a click anywhere restores what a browser restart or sleep may have revoked.
+		document.addEventListener("click", async function (e) {
+			if (!state.kiosk || e.target.closest("nav")) return;
+			if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () {});
+			if (state.handle && (await permission()) === "prompt") {
+				if ((await state.handle.requestPermission({ mode: "read" })) === "granted") { updateNotice(); rescan(); }
+			}
+		});
 		$("rescanBtn").addEventListener("click", rescan);
 		document.addEventListener("keydown", function (e) {
-			if (e.key === "f" || e.key === "F") toggleFullscreen();
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			var k = e.key.toLowerCase();
+			if (k === "f") toggleFullscreen();
+			else if (k === "r") $("rotateBtn").click();
+			else if (k === "n") toggleNotify();
+			else if (k === "t") $("themeBtn").click();
+			else if (k === "l") $("largeBtn").click();
+			else if (k === "k") setKiosk(!state.kiosk);
+			else if (/^[1-9]$/.test(k) && +k <= SCENES.length) applyScene(+k - 1);
 		});
+		setInterval(rotateTick, 250);
 		setInterval(tick, 1000);
 		setInterval(autoScroll, 50);
 		setInterval(renderAll, 60000);
@@ -476,7 +789,7 @@
 	}
 
 	// Exposed for automated tests.
-	window.__mission = { state: state, renderAll: renderAll, celebrate: celebrate, checkReleases: checkReleases };
+	window.__mission = { state: state, renderAll: renderAll, celebrate: celebrate, checkReleases: checkReleases, applyScene: applyScene, refreshApproval: refreshApproval, checkAlerts: checkAlerts, setKiosk: setKiosk, rotateTick: rotateTick, alertKeys: alertKeys };
 
 	init();
 })();
