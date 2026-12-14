@@ -71,6 +71,22 @@
 		return best;
 	}
 
+	// Every dated row of a history.htm: { version, date, ts, changes[] }.
+	function parseHistoryRows(html) {
+		var doc = new DOMParser().parseFromString(html, "text/html");
+		return Array.prototype.map.call(doc.querySelectorAll("tr.data"), function (tr) {
+			var cell = function (name) { return tr.querySelector('td[data="' + name + '"]'); };
+			var dateCell = cell("date approved"), ver = cell("isi version"), ch = cell("changes");
+			var date = dateCell ? dateCell.textContent.trim() : "";
+			return {
+				version: ver ? ver.textContent.trim() : "", date: date, ts: parseHistoryDate(date),
+				changes: ch ? Array.prototype.map.call(ch.querySelectorAll("li"), function (li) {
+					return li.textContent.replace(/\s+/g, " ").trim();
+				}).filter(Boolean) : []
+			};
+		});
+	}
+
 	function hasViewer(lib) {
 		return lib.getDirectoryHandle("toptobottomviewer")
 			.then(function (v) { return v.getFileHandle("index.htm"); })
@@ -171,7 +187,7 @@
 	}
 
 	window.IsiRepo = {
-		idbGet: idbGet, idbSet: idbSet, parseHistoryDate: parseHistoryDate, parseHistory: parseHistory,
+		idbGet: idbGet, idbSet: idbSet, parseHistoryDate: parseHistoryDate, parseHistory: parseHistory, parseHistoryRows: parseHistoryRows,
 		scanRepo: scanRepo, nextScan: nextScan
 	};
 })();

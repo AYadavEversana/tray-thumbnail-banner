@@ -286,6 +286,54 @@ footer {
 #clientsPanel { grid-area: clients; }
 #attentionPanel { grid-area: attn; }
 #speedPanel { grid-area: speed; }
+#buildersPanel { grid-area: build; }
+#workloadPanel { grid-area: work; }
+#specialistsPanel { grid-area: spec; }
+main[data-scene="developers"] { grid-template-columns: 1.4fr 1fr; grid-template-rows: 1fr 1fr; grid-template-areas: "build work" "build spec"; }
+.stars { display: flex; gap: 12px; margin-bottom: 8px; }
+.star { flex: 1; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(251, 191, 36, 0.07); display: flex; flex-direction: column; gap: 2px; }
+.star small { color: var(--warn); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em; }
+.star b { font-size: 20px; }
+.star span { color: var(--muted); font-size: 12.5px; }
+.dev-row { display: flex; align-items: center; gap: 14px; padding: 9px 4px; border-bottom: 1px dashed var(--line); cursor: pointer; border-radius: 8px; }
+.dev-row:hover, .dev-row:focus-visible { background: rgba(128, 128, 160, 0.1); outline: none; }
+.dev-row .rank { width: 26px; text-align: center; font-weight: 800; color: var(--muted); font-size: 18px; }
+.dev-row:first-of-type .rank { color: #fbbf24; }
+.dev-mid { flex: 1; min-width: 0; }
+.dev-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dev-top b { font-size: 17px; }
+.dev-mid .track { height: 8px; border-radius: 4px; background: rgba(128, 128, 160, 0.2); margin: 5px 0 4px; overflow: hidden; }
+.dev-mid .fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #2dd4bf, #818cf8); }
+.dev-mid small { color: var(--muted); font-size: 12.5px; }
+.spark { display: flex; align-items: flex-end; gap: 3px; width: 54px; height: 30px; }
+.spark i { flex: 1; background: rgba(128, 128, 160, 0.3); border-radius: 2px; }
+.spark i.on { background: var(--accent); }
+.dev-n { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); text-align: right; line-height: 1; min-width: 52px; }
+.dev-n small { display: block; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 3px; }
+#workload .cname { width: 150px; }
+.spec-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+.spec-row b { width: 110px; }
+.spec-row .who { flex: 1; color: var(--muted); }
+#profile { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); z-index: 40; background: var(--bg); border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; }
+#profile[hidden] { display: none; }
+#profile header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+#profile h2 { margin: 0; font-size: 22px; }
+#profileBody { padding: 16px 20px 28px; overflow: auto; flex: 1; }
+.pstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pstat { border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.pstat .v { font-size: 26px; font-weight: 800; color: var(--accent); }
+.pstat .l { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; }
+.ptrend { display: flex; gap: 8px; height: 110px; align-items: flex-end; }
+.pcol { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; }
+.pcol i { width: 70%; background: linear-gradient(180deg, var(--accent), var(--accent2)); border-radius: 4px 4px 0 0; }
+.pcol span, .pcol small { font-size: 11.5px; color: var(--muted); }
+.pclients { display: flex; flex-wrap: wrap; gap: 6px; }
+.tl-row { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 13.5px; align-items: baseline; }
+.tl-row .k { width: 54px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--good); }
+.tl-row.update .k { color: var(--accent2); }
+.tl-row.rework .k { color: var(--warn); }
+.tl-row b { flex: 1; }
+.tl-row .c, .tl-row .t { color: var(--muted); }
 main[data-scene="overview"] { grid-template-areas: "pipe radar" "feed clients"; }
 main[data-scene="attention"] { grid-template-rows: 1fr 1fr; grid-template-areas: "attn speed" "attn radar"; }
 main[data-scene="team"] { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; grid-template-areas: "feed clients" "speed radar"; }

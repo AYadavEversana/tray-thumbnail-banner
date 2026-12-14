@@ -173,3 +173,13 @@ header .pages a:hover { opacity: 1; text-decoration: underline; }
 }
 .list li:hover .tm { opacity: .8; }
 .tm:hover { background: none; opacity: 1 !important; }
+
+.clbar { height: 8px; background: #e3ecec; border-radius: 4px; overflow: hidden; margin-bottom: 4px; }
+.clbar i { display: block; height: 100%; background: #1d8a52; transition: width 0.2s; }
+.clsec { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 4px; color: #094548; font-size: 13px; }
+.clitem { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0; font-size: 13px; cursor: pointer; }
+.clitem input { margin-top: 3px; }
+.clitem .t.done { color: #6a7a7a; text-decoration: line-through; }
+.clitem .auto { font-size: 10.5px; font-style: normal; text-transform: uppercase; letter-spacing: 0.06em; color: #667; border: 1px solid #c6d3d3; border-radius: 8px; padding: 0 6px; margin-top: 2px; }
+.clitem .auto.on { color: #1d6b35; border-color: #1d6b35; }
+#clBody .toolbar { margin-top: 12px; }

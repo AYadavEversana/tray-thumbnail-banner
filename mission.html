@@ -56,6 +56,21 @@
 			<div class="scroller" id="speed"></div>
 		</section>
 
+		<section class="panel" id="buildersPanel">
+			<h2>Initial builds by developer <span class="dim" id="buildersNote"></span></h2>
+			<div class="scroller" id="builders"></div>
+		</section>
+
+		<section class="panel" id="workloadPanel">
+			<h2>Workload now <span class="dim" id="workloadNote"></span></h2>
+			<div class="scroller" id="workload"></div>
+		</section>
+
+		<section class="panel" id="specialistsPanel">
+			<h2>Client specialists <span class="dim" id="specialistsNote"></span></h2>
+			<div class="scroller" id="specialists"></div>
+		</section>
+
 		<section class="panel" id="pipelinePanel">
 			<h2>Pending pipeline <span id="pipeCount"></span></h2>
 			<div class="scroller"><div id="pipeline"></div></div>
@@ -79,6 +94,11 @@
 	</main>
 
 	<footer><div id="ticker"><span id="tickerText"></span></div></footer>
+
+	<aside id="profile" hidden>
+		<header><h2 id="profileName"></h2><button id="profileClose" type="button" title="Close (Esc)">✕</button></header>
+		<div id="profileBody"></div>
+	</aside>
 
 	<div id="kioskHint" hidden></div>
 

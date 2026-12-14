@@ -99,7 +99,7 @@ async function openPage(page, query) {
 }
 function openMyDay() { return openPage("myday.html"); }
 
-const PAGES = { myday: "myday.html", timemachine: "timemachine.html", mission: "mission.html" };
+const PAGES = { myday: "myday.html", timemachine: "timemachine.html", mission: "mission.html", wisdom: "wisdom.html" };
 chrome.action.onClicked.addListener(() => { openMyDay(); });
 chrome.runtime.onMessage.addListener((msg) => {
 	if (!msg) return;

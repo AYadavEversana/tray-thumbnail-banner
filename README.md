@@ -164,6 +164,16 @@ Limitations:
 - Chrome may ask you to re-allow folder access once per browser session.
 - Opening `file://` links requires *Allow access to file URLs* (install step 4).
 
+### Checklists
+
+A **✅ Checklists** card in My Day with tickable steps from the team's `_HOW TO`
+documents: **Initial build** (including Creatopy conversion), **Update for
+review**, **Release approved ISI** and **Firefox-only fix**. Pick an ISI and a
+checklist; ticks are saved per ISI, checklist and version, so a new version
+starts fresh. Items marked **auto** are ticked from the last repo scan (pending
+exists, version bumped, history.htm lists the version, promoted, approved date).
+**Copy as text** gives a `[x]` / `[ ]` list for the assignment card.
+
 ## ISI Time Machine
 
 Every committed version of one ISI on a single timeline, read straight from the
@@ -207,9 +217,23 @@ header). Press **F** or click **Full screen**.
   scrolling **ticker**.
 - **Celebrations:** confetti when a new approved version appears or a package
   is built.
-- **Scenes:** Overview, Attention and Team. Switch with the buttons or keys
-  **1–3**. **Rotate (R)** cycles them every 30 seconds and skips Attention when
+- **Scenes:** Overview, Attention, Developers and Team. Switch with the buttons or keys
+  **1–4**. **Rotate (R)** cycles them every 30 seconds and skips Attention when
   nothing needs it.
+- **Developers scene (key 4):** built from the git author of each commit.
+  - **Leaderboard:** initial builds (who first created an ISI's pending folder),
+    updates (new pending version), reworks (same version edited again), versions
+    approved vs authored with median days to approve, a 6-month trend and a
+    weekly streak. **Developer of the week / month** are shown on top.
+  - **Workload now:** pending ISIs per developer (the person who introduced the
+    pending version) and who has free capacity.
+  - **Client specialists:** the main developer per client, flagging clients only
+    one person has ever worked on.
+  - **Profile:** click a name for stats, monthly chart, clients and timeline
+    (Esc closes). A confetti toast fires when someone reaches 5, 10, 25, 50, 100
+    or 200 initial builds (the first run only records current totals).
+  - Needs the repo root folder. Merge commits are ignored, only ISIs that still
+    exist are counted, and one person committing under two names shows as two.
 - **Needs attention:** pending ISIs waiting 7+ days, behind approved, or with no
   approved version, with the most urgent first.
 - **Approval speed:** median and average time from pending to approved (last 90
@@ -224,6 +248,16 @@ header). Press **F** or click **Full screen**.
 - The repo is rescanned every 5 minutes when folder access is granted; otherwise
   the last My Day scan is shown. Click **Rescan** to re-allow access.
 
+## Windows of Wisdom (knowledge page)
+
+Open **💡 Wisdom** from any dashboard page. Everything is read from your local repo; nothing leaves the machine.
+
+- **Ask the repo** – one search box across ISIs, `history.htm` change notes, `<ID>.txt` notes and commit messages. Kind chips filter results, matches are highlighted, and each result links to Time Machine.
+- **Who knows what** – developers who built or updated the ISIs matching your search (with topics they usually work on); with an empty search it lists everyone. A clients list flags specialists and single-developer clients.
+- **Playbooks** – the four checklists (initial build, update, release, Firefox-only fix) with real recent examples and a link that opens the checklist in My Day.
+
+The index is cached and refreshes automatically every 6 hours; click **Refresh index** to grant folder access and rebuild. Commit search and people need the repo **root** folder (the one containing `.git`).
+
 ## Files
 
 | File | Purpose |
@@ -232,6 +266,8 @@ header). Press **F** or click **Full screen**.
 | `content.js` | Builds the panel (top frame), captures each tray (preview frames), and logs viewer activity for My Day. |
 | `background.js` | Service worker. Saves downloads, stores My Day activity, and opens My Day, Time Machine and Mission Control. |
 | `myday.html` / `myday.css` / `myday.js` | The My Day dashboard (switcher, favourites, pending queue, package builder, recent ISIs, changes, daily summary). |
+| `wisdom.html/css/js` | The Windows of Wisdom page (search, people, playbooks). |
+| `checklist.js` | The Checklists card (templates, auto ticks, saved progress). |
 | `zip.js` | Small ZIP writer used by the package builder. |
 | `repo.js` | Shared repo scan, history.htm parsing and storage helpers (My Day and Mission Control). |
 | `gitreader.js` | Read-only reader for the repo's `.git` packs (used by Time Machine). |
