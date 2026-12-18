@@ -1,0 +1,22 @@
+[hidden] { display: none !important; }
+main.rel { grid-template-columns: 1fr 1fr; }
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.toolbar select { min-width: 360px; }
+.field { display: block; margin-bottom: 10px; font-weight: bold; color: #094548; }
+.field input, .field textarea { display: block; width: 100%; margin-top: 4px; font-weight: normal; color: #222; }
+.hint { color: #667; font-weight: normal; font-size: 12px; }
+.notice { margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: #fff4d6; border: 1px solid #e6c767; }
+.notice.err { background: #fde4e4; border-color: #e19a9a; }
+.checks, .plan, .manual { margin: 0 0 10px; padding-left: 20px; }
+.checks { list-style: none; padding: 0; }
+.checks li { padding: 4px 0 4px 26px; position: relative; border-bottom: 1px dashed #e3ecec; }
+.checks li::before { position: absolute; left: 0; }
+.checks li.ok::before { content: "✅"; }
+.checks li.warn::before { content: "⚠️"; }
+.checks li.fail::before { content: "⛔"; }
+.plan li, .manual li { margin: 3px 0; }
+button.primary { background: #094548; color: #fff; font-weight: bold; padding: 8px 18px; }
+button.primary:disabled { opacity: .5; cursor: not-allowed; }
+.dry { background: #f3f6f6; border: 1px solid #d8e2e2; border-radius: 6px; padding: 8px 10px; font: 12px/1.4 Menlo, Consolas, monospace; white-space: pre-wrap; max-height: 300px; overflow: auto; }
+summary { cursor: pointer; font-weight: bold; color: #094548; margin: 6px 0; }
+.rehFrame { width: 100%; height: 360px; border: 1px solid #d8e2e2; border-radius: 6px; margin-top: 8px; background: #fff; }

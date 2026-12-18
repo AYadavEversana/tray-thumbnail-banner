@@ -151,11 +151,14 @@
 		(opts.details || []).forEach(function (d) { main.appendChild(el("div", "detail", d)); });
 		li.appendChild(main);
 		if (opts.when) li.appendChild(el("span", "when", opts.when));
-		if (isi.key && /\/(approved|pending)$/.test(isi.key)) li.appendChild(timeButton(isi));
+		if (SHOW_TIME_MACHINE && isi.key && /\/(approved|pending)$/.test(isi.key)) li.appendChild(timeButton(isi));
 		li.title = urlFor(isi) || "";
 		li.addEventListener("click", function () { openIsi(isi); });
 		return li;
 	}
+
+	// Time Machine is hidden for now; set to true to bring back the ⏳ buttons.
+	var SHOW_TIME_MACHINE = false;
 
 	function timeButton(isi) {
 		var b = el("button", "tm", "⏳");

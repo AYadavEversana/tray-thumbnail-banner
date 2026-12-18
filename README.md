@@ -176,6 +176,8 @@ exists, version bumped, history.htm lists the version, promoted, approved date).
 
 ## ISI Time Machine
 
+> **Currently hidden.** Its links and buttons are switched off for now. To bring them back, set `SHOW_TIME_MACHINE = true` in `content.js` and `myday.js`, and uncomment the nav link in `myday.html`, `mission.html` and `release.html`. `timemachine.html` itself still works if opened directly.
+
 Every committed version of one ISI on a single timeline, read straight from the
 repo's git history.
 
@@ -258,6 +260,33 @@ Open **💡 Wisdom** from any dashboard page. Everything is read from your local
 
 The index is cached and refreshes automatically every 6 hours; click **Refresh index** to grant folder access and rebuild. Commit search and people need the repo **root** folder (the one containing `.git`).
 
+## Release ISI
+
+Open **🚀 Release ISI** from any dashboard page. It does the file part of *04 release approved for use*:
+
+1. Pick a pending ISI, enter the approved date (defaults to today, `M.D.YYYY`) and the reviewers.
+2. Pre-release checks: version is newer than approved, `config.js` and `history.htm` can be updated, dev notes exist, and “TheBrief zip” files carry the new version.
+3. **Release** deletes `approved/`, copies `pending/` into it, removes `pending/`, sets `config.js` to `"approved"` with the date, fills the undated `history.htm` row (date, version, reviewers) rebuilds `“TheBrief zip”/<ID>_v.<version>.zip` from the files in that folder, and rebuilds `approved.zip` (without the root `.txt` dev notes and the “TheBrief zip” folder).
+
+**Preview changes** compares the current APPROVED folder with what a release would leave there, without writing anything. By default Release first downloads a backup zip of the current PENDING and APPROVED folders, and afterwards ticks the matching items in the My Day release checklist. Chrome asks for write access when you click Release. Changes are local only; review and commit them in VS Code (git can restore the old approved folder). Banner Share, SharePoint, Creatopy and Banner_Templates steps are listed afterwards for you to do by hand.
+
+#### Rehearsal & console version check
+
+On the Release page, **🎭 Rehearse release** stages the would-be `approved/` files (nothing is written to the repo), then runs the ISI viewer, the screenshot preview and the Creatopy (`TheBrief`) preview inside the page. It captures their console output and visible text and checks every version shown against the release version (✅ match, ⛔ mismatch, ⚠️ nothing printed). Extension pages block inline/remote scripts and `eval`, so scripts are rewritten to local copies and online scripts (e.g. gsap) are downloaded once; CSP/eval blocks are not counted as errors. Banner animations may not fully play – use the "Open … in a tab" links for a closer look.
+
+## Designer and Developer packages
+
+One codebase, two packages. Run `node build.js` (needs `zip`) to create, in `dist/`:
+
+- `tray-thumbnails-designer-v<version>.zip` – only the tray and top-to-bottom thumbnail downloads. No dashboards, favourites, folder access or notifications; the only permission is `downloads`.
+- `tray-thumbnails-developer-v<version>.zip` – everything (identical to loading this folder).
+
+Share the designer zip: unzip it, open `chrome://extensions`, turn on **Developer mode**, **Load unpacked** and pick the unzipped folder. To work on a page opened from disk (`file://`), also enable **Allow access to file URLs** for the extension.
+
+The designer zip also contains `DESIGNER-INSTALL.md` (source: `flavors/DESIGNER-INSTALL.md`) with step-by-step install instructions.
+
+How it works: `flavor.js` sets `window.__trayFlavor`; `content.js` hides the favourite star and My Day / Time Machine buttons for `designer`. `downloader.js` holds the download handler, which the designer build uses as its whole service worker (`background.js` loads it with `importScripts` for the developer build).
+
 ## Files
 
 | File | Purpose |
@@ -267,6 +296,8 @@ The index is cached and refreshes automatically every 6 hours; click **Refresh i
 | `background.js` | Service worker. Saves downloads, stores My Day activity, and opens My Day, Time Machine and Mission Control. |
 | `myday.html` / `myday.css` / `myday.js` | The My Day dashboard (switcher, favourites, pending queue, package builder, recent ISIs, changes, daily summary). |
 | `wisdom.html/css/js` | The Windows of Wisdom page (search, people, playbooks). |
+| `release.html/css/js` | The Release ISI page (promote pending to approved). |
+| `build.js`, `flavor.js`, `downloader.js` | Builds the designer / developer packages; flavor flag; the download handler. |
 | `checklist.js` | The Checklists card (templates, auto ticks, saved progress). |
 | `zip.js` | Small ZIP writer used by the package builder. |
 | `repo.js` | Shared repo scan, history.htm parsing and storage helpers (My Day and Mission Control). |

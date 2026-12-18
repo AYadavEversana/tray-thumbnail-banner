@@ -1,24 +1,4 @@
-// Service worker: performs the actual file download using the downloads API.
-// Receives PNG data URLs from the content script and saves them.
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-	if (!msg || msg.type !== "__trayExtDownload") return;
-	chrome.downloads.download(
-		{
-			url: msg.dataUrl,
-			filename: msg.filename,
-			saveAs: false,
-			conflictAction: "uniquify"
-		},
-		(downloadId) => {
-			if (chrome.runtime.lastError) {
-				sendResponse({ ok: false, error: chrome.runtime.lastError.message });
-			} else {
-				sendResponse({ ok: true, downloadId: downloadId });
-			}
-		}
-	);
-	return true; // keep the message channel open for the async response
-});
+importScripts("downloader.js");
 
 /* ---------------------------- My Day ---------------------------- */
 const RECENT_MAX = 10;
@@ -99,7 +79,7 @@ async function openPage(page, query) {
 }
 function openMyDay() { return openPage("myday.html"); }
 
-const PAGES = { myday: "myday.html", timemachine: "timemachine.html", mission: "mission.html", wisdom: "wisdom.html" };
+const PAGES = { myday: "myday.html", timemachine: "timemachine.html", mission: "mission.html", release: "release.html" };
 chrome.action.onClicked.addListener(() => { openMyDay(); });
 chrome.runtime.onMessage.addListener((msg) => {
 	if (!msg) return;
@@ -107,4 +87,28 @@ chrome.runtime.onMessage.addListener((msg) => {
 	if (msg.type === "__trayExtOpenPage" && PAGES[msg.page]) {
 		openPage(PAGES[msg.page], msg.key ? "key=" + encodeURIComponent(msg.key) : "");
 	}
+});
+
+/* ------------------- Release rehearsal (Release ISI page) -------------------
+ * The Release page stores the would-be APPROVED files in the Cache API under
+ * https://rehearsal.invalid/… and opens them from chrome-extension://<id>/__rehearsal/…
+ * so the previews can run without writing anything to the repo.
+ */
+const REHEARSAL_PREFIX = "/__rehearsal/";
+const REHEARSAL_MIME = {
+	html: "text/html", htm: "text/html", js: "text/javascript", css: "text/css", json: "application/json",
+	png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", svg: "image/svg+xml", webp: "image/webp",
+	woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf", txt: "text/plain", mp4: "video/mp4"
+};
+
+self.addEventListener("fetch", (event) => {
+	const url = new URL(event.request.url);
+	if (url.origin !== location.origin || !url.pathname.startsWith(REHEARSAL_PREFIX)) return;
+	event.respondWith((async () => {
+		const cache = await caches.open("rehearsal");
+		const hit = await cache.match("https://rehearsal.invalid/" + url.pathname.slice(REHEARSAL_PREFIX.length));
+		if (!hit) return new Response("Not in the rehearsal: " + url.pathname, { status: 404 });
+		const ext = (url.pathname.split(".").pop() || "").toLowerCase();
+		return new Response(await hit.arrayBuffer(), { headers: { "Content-Type": REHEARSAL_MIME[ext] || "application/octet-stream" } });
+	})());
 });

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>Release ISI – ISI tools</title>
+	<link rel="stylesheet" href="myday.css">
+	<link rel="stylesheet" href="release.css">
+</head>
+<body>
+	<header>
+		<h1>🚀 Release ISI</h1>
+		<span id="sub">Promote PENDING to APPROVED</span>
+		<nav class="pages">
+			<a href="myday.html">📅 My Day</a>
+			<!-- Time Machine hidden for now: <a href="timemachine.html">⏳ Time Machine</a> -->
+			<a href="mission.html">🛰 Mission Control</a>
+		</nav>
+	</header>
+
+	<main class="rel">
+		<section class="card wide">
+			<h2>1. Choose the ISI</h2>
+			<div class="toolbar">
+				<select id="isi"></select>
+				<span id="isiInfo" class="hint"></span>
+			</div>
+			<div id="notice" class="notice" hidden></div>
+		</section>
+
+		<section class="card" id="formCard" hidden>
+			<h2>2. Approval details <span class="count">written to history.htm</span></h2>
+			<label class="field">Approved date
+				<input id="date" type="text" autocomplete="off" spellcheck="false" placeholder="M.D.YYYY">
+			</label>
+			<label class="field">Reviewers <span class="hint">one per line, or comma separated</span>
+				<textarea id="reviewers" rows="4" placeholder="Claire Halsey"></textarea>
+			</label>
+			<div class="hint">The version, file number, developer and changes come from the pending history row.</div>
+		</section>
+
+		<section class="card" id="checksCard" hidden>
+			<h2>3. Pre-release checks</h2>
+			<ul id="checks" class="checks"></ul>
+		</section>
+
+		<section class="card wide" id="planCard" hidden>
+			<h2>4. What “Release” will do</h2>
+			<ol id="plan" class="plan"></ol>
+			<div class="toolbar">
+				<button id="dryBtn" type="button">🔍 Preview changes</button>
+				<label class="hint"><input id="backup" type="checkbox" checked> Download a backup zip first</label>
+				<button id="go" type="button" class="primary">🚀 Release</button>
+				<span id="status" class="hint"></span>
+			</div>
+			<pre id="dry" class="dry" hidden></pre>
+			<div class="hint">Commit or stash any other changes to this ISI in VS Code before releasing. Changes are local only – review and commit them in VS Code afterwards. Git can restore the old APPROVED folder if needed.</div>
+		</section>
+
+		<section class="card wide" id="rehCard" hidden>
+			<h2>5. Rehearsal &amp; console version check <span class="count">runs the would-be APPROVED files in a sandbox – nothing is written</span></h2>
+			<div class="toolbar">
+				<button id="rehBtn" type="button">🎭 Rehearse release</button>
+				<span id="rehStatus" class="hint"></span>
+			</div>
+			<ul id="rehChecks" class="checks"></ul>
+			<details id="rehDetails" hidden>
+				<summary>Console output and previews</summary>
+				<div id="rehOpen" class="hint"></div>
+				<pre id="rehLog" class="dry"></pre>
+				<div id="rehFrames"></div>
+			</details>
+		</section>
+
+		<section class="card wide" id="doneCard" hidden>
+			<h2>✅ Released <span id="doneName" class="count"></span></h2>
+			<ul id="log" class="plan"></ul>
+			<h2>Still to do by hand</h2>
+			<ul id="manual" class="manual"></ul>
+			<p><a href="myday.html">Open the release checklist in My Day →</a></p>
+		</section>
+	</main>
+
+	<script src="repo.js"></script>
+	<script src="zip.js"></script>
+	<script src="release.js"></script>
+</body>
+</html>

@@ -492,7 +492,13 @@
 		};
 	}
 
+	// "designer" builds only download thumbnails: no My Day, Time Machine or favourites.
+	// Time Machine is hidden for now; set to true to bring back its panel button.
+	var SHOW_TIME_MACHINE = false;
+	var DESIGNER = window.__trayFlavor === "designer";
+
 	function logActivity(evt) {
+		if (DESIGNER) return;
 		evt.isi = viewerInfo();
 		evt.at = Date.now();
 		try { chrome.runtime.sendMessage({ type: "__trayExtActivity", evt: evt }, function () { void chrome.runtime.lastError; }); } catch (e) {}
@@ -996,7 +1002,7 @@
 		var title = document.createElement("div");
 		title.style.cssText = "display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:13px;color:#094548;margin-bottom:6px;";
 		title.appendChild(document.createTextNode("Tray Thumbnails"));
-		title.appendChild(makeFavStar());
+		if (!DESIGNER) title.appendChild(makeFavStar());
 		bar.appendChild(title);
 
 		var trayBtn = makeButton("⬇ Download all tray (" + frames.length + ")");
@@ -1012,6 +1018,18 @@
 
 		buildOptionsSection(bar);
 
+		if (!DESIGNER) buildDashboardButtons(bar);
+
+		var status = document.createElement("div");
+		status.id = "__trayExtStatus";
+		status.style.cssText = "margin-top:8px;font-size:11px;color:#444;min-height:14px;";
+		bar.appendChild(status);
+
+		(document.body || document.documentElement).appendChild(bar);
+		return true;
+	}
+
+	function buildDashboardButtons(bar) {
 		var mdBtn = makeButton("📅 My Day – switcher, recent, changes, summary");
 		mdBtn.style.marginTop = "8px";
 		mdBtn.style.background = "#fff";
@@ -1036,15 +1054,7 @@
 			try { chrome.runtime.sendMessage({ type: "__trayExtOpenPage", page: "timemachine", key: viewerInfo().key }); }
 			catch (e) { setStatus("Reload this page after updating the extension."); }
 		});
-		bar.appendChild(tmBtn);
-
-		var status = document.createElement("div");
-		status.id = "__trayExtStatus";
-		status.style.cssText = "margin-top:8px;font-size:11px;color:#444;min-height:14px;";
-		bar.appendChild(status);
-
-		(document.body || document.documentElement).appendChild(bar);
-		return true;
+		if (SHOW_TIME_MACHINE) bar.appendChild(tmBtn);
 	}
 
 	// The viewer builds its tray iframes dynamically, so retry until they exist
