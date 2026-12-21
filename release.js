@@ -59,13 +59,19 @@
 			});
 			return r;
 		});
+		// No undated row: accept a row the user already filled in for this version and leave it as is
+		if (!done) {
+			var rows = html.match(ROW_RE) || [];
+			if (rows.some(function (r) { return cellText(r, "isi version") === info.version; })) return { text: html, ok: true, version: info.version, prefilled: true };
+		}
 		return { text: out, ok: done, version: version };
 	}
 
-	function historyState(html) {
+	function historyState(html, ver) {
 		var rows = html.match(ROW_RE) || [];
 		var blank = rows.filter(function (r) { return cellText(r, "date approved") === ""; });
-		return { rows: rows.length, blank: blank.length, version: blank.length ? cellText(blank[0], "isi version") : null };
+		var filled = ver ? rows.filter(function (r) { return cellText(r, "isi version") === ver && cellText(r, "date approved") !== ""; }) : [];
+		return { rows: rows.length, blank: blank.length, filled: filled.length, version: blank.length ? cellText(blank[0], "isi version") : null };
 	}
 
 	var BRIEF = "TheBrief zip/";
@@ -134,8 +140,9 @@
 
 		if (!hist) c.push({ level: "fail", text: "history.htm is missing." });
 		else {
-			var hs = historyState(td.decode(hist.bytes));
-			if (!hs.blank) c.push({ level: "fail", text: "history.htm has no undated row to approve – add the row for this version first." });
+			var hs = historyState(td.decode(hist.bytes), ver);
+			if (!hs.blank && hs.filled) c.push({ level: "ok", text: "history.htm already has a dated row for v" + ver + " – it will be kept as you wrote it (date and reviewers are not overwritten)." });
+			else if (!hs.blank) c.push({ level: "fail", text: "history.htm has no undated row to approve – add the row for this version first." });
 			else {
 				c.push({ level: "ok", text: "history.htm has the undated row to fill in." });
 				if (hs.blank > 1) c.push({ level: "warn", text: "history.htm has " + hs.blank + " undated rows; only the first is filled." });

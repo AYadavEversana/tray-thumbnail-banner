@@ -11,7 +11,7 @@
 	var state = {
 		recent: [], activity: {}, scan: null, baseline: null, baseUrl: "",
 		favorites: {}, pendingSince: {}, collapsed: {},
-		results: [], active: 0, handle: null, scanning: false
+		client: "", results: [], active: 0, handle: null, scanning: false
 	};
 
 	function $(id) { return document.getElementById(id); }
@@ -107,6 +107,16 @@
 		return Object.keys(map).map(function (k) { return map[k]; });
 	}
 
+	function inClient(it) { return !state.client || (it.client || "Other") === state.client; }
+
+	function setClient(name) {
+		state.client = name && name !== state.client ? name : "";
+		var chip = $("clientChip");
+		chip.hidden = !state.client;
+		chip.textContent = state.client ? "Client: " + state.client + " ✕" : "";
+		renderAll();
+	}
+
 	function latestInfo(isi) {
 		// Prefer the scanned version (current files) over the one in a recent URL.
 		var s = state.scan && state.scan.isis[isi.key];
@@ -118,6 +128,7 @@
 		if (!toks.length) return [];
 		var scored = [];
 		allIsis().forEach(function (it) {
+			if (!inClient(it)) return;
 			var hay = [it.isiID, it.client, it.brand, it.status, it.key].join(" ").toLowerCase();
 			if (!toks.every(function (t) { return hay.indexOf(t) >= 0; })) return;
 			var id = (it.isiID || "").toLowerCase();
@@ -147,14 +158,34 @@
 		(opts.badges || []).forEach(function (b) { head.appendChild(b); });
 		main.appendChild(head);
 		var meta = [isi.client, isi.brand].filter(Boolean).join(" / ");
-		if (meta) main.appendChild(el("div", "meta", meta));
+		if (meta) {
+			var m = el("div", "meta", meta);
+			if (isi.client) {
+				m.classList.add("pick");
+				m.title = "Click to filter everything to " + isi.client;
+				m.addEventListener("click", function (e) { e.stopPropagation(); setClient(isi.client); });
+			}
+			main.appendChild(m);
+		}
 		(opts.details || []).forEach(function (d) { main.appendChild(el("div", "detail", d)); });
 		li.appendChild(main);
 		if (opts.when) li.appendChild(el("span", "when", opts.when));
 		if (SHOW_TIME_MACHINE && isi.key && /\/(approved|pending)$/.test(isi.key)) li.appendChild(timeButton(isi));
+		if (isi.key && isi.status === "pending" && isi.key.split("/").length > 2) li.appendChild(releaseButton(isi));
 		li.title = urlFor(isi) || "";
 		li.addEventListener("click", function () { openIsi(isi); });
 		return li;
+	}
+
+	function releaseButton(isi) {
+		var b = el("button", "rel", "🚀 Release");
+		b.type = "button";
+		b.title = "Open the Release page for " + (isi.isiID || isi.key);
+		b.addEventListener("click", function (e) {
+			e.stopPropagation();
+			chrome.tabs.create({ url: chrome.runtime.getURL("release.html?isi=" + encodeURIComponent(isi.key.replace(/\/pending$/, ""))) });
+		});
+		return b;
 	}
 
 	// Time Machine is hidden for now; set to true to bring back the ⏳ buttons.
@@ -213,7 +244,7 @@
 		}
 		var visits = {};
 		state.recent.forEach(function (r) { visits[r.key] = r.at; });
-		keys.map(function (k) { return state.favorites[k]; })
+		keys.map(function (k) { return state.favorites[k]; }).filter(inClient)
 			.sort(function (a, b) { return String(a.isiID).localeCompare(String(b.isiID)) || String(a.status).localeCompare(String(b.status)); })
 			.forEach(function (f) {
 				ul.appendChild(isiRow(latestInfo(f), { when: visits[f.key] ? "opened " + ago(visits[f.key]) : "" }));
@@ -243,7 +274,7 @@
 	function computePending() {
 		if (!state.scan) return null;
 		var isis = state.scan.isis;
-		return Object.keys(isis).filter(function (k) { return isis[k].status === "pending"; }).map(function (k) {
+		return Object.keys(isis).filter(function (k) { return isis[k].status === "pending" && inClient(isis[k]); }).map(function (k) {
 			var it = isis[k];
 			var ps = state.pendingSince[k];
 			var since = ps && ps.at ? ps.at : it.mtime;
@@ -322,7 +353,7 @@
 			ul.appendChild(emptyRow("Open any toptobottomviewer page and it will appear here."));
 			return;
 		}
-		state.recent.forEach(function (r) {
+		state.recent.filter(inClient).forEach(function (r) {
 			ul.appendChild(isiRow(latestInfo(r), { when: ago(r.at) }));
 		});
 	}
@@ -334,6 +365,7 @@
 		var out = [];
 		Object.keys(state.scan.isis).forEach(function (k) {
 			var it = state.scan.isis[k];
+			if (!inClient(it)) return;
 			var changed = it.files.filter(function (f) { return f.mtime >= since; })
 				.sort(function (a, b) { return b.mtime - a.mtime; });
 			var bump = null, isNew = false;
@@ -385,6 +417,52 @@
 			}
 			ul.appendChild(isiRow(c.it, { badges: badges, details: details, when: c.latest ? ago(c.latest) : "" }));
 		});
+	}
+
+	/* ----------------------------- stand-up ----------------------------- */
+	function buildStandup() {
+		var lines = ["📊 Stand-up – " + longDate(dayKey(Date.now())) + (state.client ? " (" + state.client + ")" : "")];
+		var ydayStart = startOfDay(Date.now()) - DAY;
+		var worked = {};
+		[dayKey(Date.now()), dayKey(Date.now() - DAY)].forEach(function (k) {
+			var d = state.activity[k];
+			if (d) Object.keys(d.isis).forEach(function (ik) {
+				var e = d.isis[ik];
+				if (!inClient(e)) return;
+				var w = worked[e.isiID] = worked[e.isiID] || { id: e.isiID, imgs: 0, pk: 0 };
+				Object.keys(e.downloads || {}).forEach(function (t) { w.imgs += e.downloads[t].images || 0; });
+				if (e.packages) w.pk += e.packages.count || 0;
+			});
+		});
+		var ids = Object.keys(worked);
+		lines.push("", "✅ Worked on since yesterday (" + ids.length + ")");
+		lines = lines.concat(ids.length ? ids.map(function (id) {
+			var w = worked[id], bits = [];
+			if (w.imgs) bits.push(w.imgs + " images");
+			if (w.pk) bits.push(w.pk + " package(s)");
+			return "• " + id + (bits.length ? " – " + bits.join(", ") : "");
+		}) : ["• nothing recorded"]);
+		var rel = state.scan ? Object.keys(state.scan.isis).map(function (k) { return state.scan.isis[k]; }).filter(function (it) {
+			return it.status === "approved" && inClient(it) && it.history && it.history.ts >= ydayStart;
+		}) : [];
+		if (rel.length) {
+			lines.push("", "🚀 Released (" + rel.length + ")");
+			rel.forEach(function (it) { lines.push("• " + it.isiID + " v" + (it.history.version || it.version)); });
+		}
+		var pend = computePending() || [];
+		lines.push("", "⏳ Pending – next up (" + pend.length + ")");
+		lines = lines.concat(pend.length ? pend.map(function (p) {
+			return "• " + p.it.isiID + " v" + (p.it.version || "?") + " – " + (p.days === 0 ? "today" : p.days + "d") + (p.days >= 7 ? " ⏰" : "");
+		}) : ["• none 🎉"]);
+		var stuck = pend.filter(function (p) { return p.days >= 7; });
+		if (stuck.length) lines.push("", "🚧 Blocked / waiting 7+ days: " + stuck.map(function (p) { return p.it.isiID; }).join(", "));
+		return lines.join("\n");
+	}
+
+	function copyStandup() {
+		var b = $("standupBtn"), text = buildStandup();
+		var done = function (ok) { b.textContent = ok ? "✓ Copied" : "✕ Failed"; setTimeout(function () { b.textContent = "📋 Stand-up"; }, 1800); };
+		navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
 	}
 
 	/* ----------------------------- summary ----------------------------- */
@@ -877,6 +955,11 @@
 			if (e.key === "/" && !typing) { e.preventDefault(); q.focus(); q.select(); }
 		});
 
+		$("standupBtn").addEventListener("click", copyStandup);
+		$("clientChip").addEventListener("click", function () { setClient(""); });
+		document.addEventListener("keydown", function (e) {
+			if (e.key === "Escape" && state.client && document.activeElement !== q) setClient("");
+		});
 		$("connectBtn").addEventListener("click", connectFolder);
 		$("rescanBtn").addEventListener("click", runScan);
 		$("pkgIsi").addEventListener("change", checkPackage);

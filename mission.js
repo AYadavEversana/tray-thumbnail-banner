@@ -21,7 +21,7 @@
 	var state = {
 		scan: null, pendingSince: {}, activity: {}, favorites: {}, seen: null, handle: null, scanning: false, shown: {},
 		settings: { theme: "dark", large: false, rotate: false, notify: false }, scene: 0, sceneAt: Date.now(),
-		kiosk: false, notified: {}, approval: null, approvalMsg: "", approvalBusy: false, ready: false
+		client: "", baseUrl: "", recent: [], kiosk: false, notified: {}, approval: null, approvalMsg: "", approvalBusy: false, ready: false
 	};
 
 	function $(id) { return document.getElementById(id); }
@@ -55,14 +55,29 @@
 		return 0;
 	}
 	function isis() { return state.scan ? state.scan.isis : {}; }
-	function keysBy(status) { return Object.keys(isis()).filter(function (k) { return isis()[k].status === status; }); }
+	function keysBy(status) {
+		return Object.keys(isis()).filter(function (k) {
+			var it = isis()[k];
+			return it.status === status && (!state.client || (it.client || "Other") === state.client);
+		});
+	}
+
+	function setClient(name) {
+		state.client = name || "";
+		var chip = $("filterChip");
+		chip.hidden = !state.client;
+		chip.textContent = state.client ? "Filtered: " + state.client + " ✕" : "";
+		renderAll();
+	}
 
 	/* ------------------------------ clock ------------------------------ */
 	function tick() {
 		var now = new Date();
 		$("clock").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 		$("dateLine").textContent = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-		$("scanAge").textContent = state.scanning ? "scanning repo…" : state.scan ? "repo scanned " + ago(state.scan.at) : "no repo scan yet";
+		var old = state.scan && Date.now() - state.scan.at > 3 * RESCAN_MS;
+		$("scanAge").textContent = state.scanning ? "scanning repo…" : state.scan ? (old ? "⚠ repo scanned " + ago(state.scan.at) + " – data may be stale" : "repo scanned " + ago(state.scan.at)) : "no repo scan yet";
+		$("scanAge").classList.toggle("stale", !!old && !state.scanning);
 	}
 
 	/* ------------------------------ data ------------------------------ */
@@ -216,6 +231,11 @@
 			if (!day) return;
 			Object.keys(day.isis).forEach(function (k) { items.push({ e: day.isis[k], back: back }); });
 		});
+		if (state.client) {
+			var ids = {};
+			Object.keys(isis()).forEach(function (k) { if ((isis()[k].client || "Other") === state.client) ids[isis()[k].isiID] = 1; });
+			items = items.filter(function (x) { return ids[x.e.isiID]; });
+		}
 		items.sort(function (a, b) { return (b.e.lastAt || 0) - (a.e.lastAt || 0); });
 		if (!items.length) { ul.appendChild(el("li", "empty", "Open an ISI viewer and activity appears here live.")); return; }
 		items.slice(0, 30).forEach(function (x) {
@@ -256,6 +276,14 @@
 			bar.appendChild(a); bar.appendChild(p);
 			row.appendChild(bar);
 			row.appendChild(el("span", "cnum", r.approved + (r.pending ? " · " + r.pending + " pending" : "")));
+			row.title = "Click to list " + r.name + "'s ISIs and filter the board";
+			row.style.cursor = "pointer";
+			row.classList.toggle("on", state.client === r.name);
+			row.addEventListener("click", function () {
+				if (state.client === r.name) { setClient(""); closeProfile(); return; }
+				setClient(r.name);
+				openClient(r.name);
+			});
 			box.appendChild(row);
 		});
 	}
@@ -547,6 +575,111 @@
 			r.appendChild(el("span", "c", e.client));
 			r.appendChild(el("span", "t", new Date(e.time).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })));
 			box.appendChild(r);
+		});
+		$("profile").hidden = false;
+	}
+
+	/* ------------------------------ row actions ------------------------------ */
+	function deriveBase(url) {
+		var i = (url || "").indexOf("/clients/");
+		return i >= 0 ? url.slice(0, i + 1) : "";
+	}
+
+	function viewerBase() {
+		if (state.baseUrl) return state.baseUrl;
+		for (var i = 0; i < state.recent.length; i++) {
+			var b = deriveBase(state.recent[i].url);
+			if (b) return b;
+		}
+		return "";
+	}
+
+	// Activity keys may not be repo keys, so fall back to matching by ISI id.
+	function resolveKey(key, id) {
+		if (isis()[key]) return key;
+		var hit = Object.keys(isis()).filter(function (k) { return isis()[k].isiID === id; });
+		return hit.filter(function (k) { return isis()[k].status === "pending"; })[0] || hit[0] || "";
+	}
+
+	function addActions(row, key, id) {
+		var k = resolveKey(key, id), it = isis()[k];
+		if (!it) return;
+		var box = el("span", "acts");
+		var base = viewerBase();
+		var add = function (label, title, fn) {
+			var b = el("button", "act", label);
+			b.type = "button";
+			b.title = title;
+			b.addEventListener("click", function (e) { e.stopPropagation(); fn(); });
+			box.appendChild(b);
+		};
+		if (base && k.split("/").length > 2) {
+			add("Open", "Open the screenshot preview", function () {
+				chrome.tabs.create({ url: base + "clients/" + k.split("/").map(encodeURIComponent).join("/") + "/lib/toptobottomviewer/index.htm?isiID=" + encodeURIComponent(it.isiID) + (it.version ? "&isiVer=" + encodeURIComponent(it.version) : "") });
+			});
+		}
+		if (it.status === "pending") {
+			add("Release", "Open the Release page for this ISI (preview, rehearse, release)", function () {
+				chrome.tabs.create({ url: chrome.runtime.getURL("release.html?isi=" + encodeURIComponent(k.replace(/\/pending$/, ""))) });
+			});
+		}
+		row.appendChild(box);
+	}
+
+	// Click a KPI card to list the ISIs behind its number in the side panel.
+	function kpiRows(k) {
+		var t = today(), rows = [];
+		var fromKey = function (key, extra) {
+			var it = isis()[key] || {};
+			return { key: key, id: it.isiID || key, client: it.client || key.split("/")[0], extra: extra || (it.version ? "v" + it.version : "") };
+		};
+		if (k === "live") rows = keysBy("approved").map(function (key) { return fromKey(key); });
+		else if (k === "pending") rows = pendingList().map(function (p) { return fromKey(p.key, (p.it.version ? "v" + p.it.version + " · " : "") + p.days + "d pending"); });
+		else if (k === "week") rows = releases().filter(function (r) { return r.ts >= startOfDay(Date.now()) - 6 * DAY; }).map(function (r) {
+			return fromKey(r.key, "v" + r.version + " · " + new Date(r.ts).toLocaleDateString(undefined, { day: "numeric", month: "short" }));
+		});
+		else Object.keys(t).forEach(function (key) {
+			var e = t[key], n = 0;
+			Object.keys(e.downloads || {}).forEach(function (kind) { n += e.downloads[kind].images || 0; });
+			if (k === "images" && !n) return;
+			if (k === "packages" && !e.packages) return;
+			rows.push({ key: key, id: e.isiID, client: e.client || key.split("/")[0], extra: k === "images" ? n + " images" : k === "packages" ? e.packages.count + " package(s)" : "" });
+		});
+		return rows.sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+	}
+
+	function openKpi(k) {
+		var box = $("profileBody"), rows = kpiRows(k);
+		state.profile = "";
+		box.textContent = "";
+		$("profileName").textContent = document.querySelector('.kpi[data-k="' + k + '"] .label').textContent + " · " + rows.length;
+		if (!rows.length) box.appendChild(el("div", "sub2", "Nothing to show yet."));
+		rows.forEach(function (r) {
+			var row = el("div", "tl-row");
+			row.appendChild(el("b", "", r.id));
+			row.appendChild(el("span", "c", r.client));
+			row.appendChild(el("span", "t", r.extra));
+			addActions(row, r.key, r.id);
+			box.appendChild(row);
+		});
+		$("profile").hidden = false;
+	}
+
+	function openClient(name) {
+		var box = $("profileBody");
+		state.profile = "";
+		box.textContent = "";
+		var list = Object.keys(isis()).filter(function (k) { return (isis()[k].client || "Other") === name; })
+			.map(function (k) { return { key: k, it: isis()[k] }; })
+			.sort(function (a, b) { return (a.it.status === "pending" ? 0 : 1) - (b.it.status === "pending" ? 0 : 1) || (a.it.isiID < b.it.isiID ? -1 : 1); });
+		$("profileName").textContent = name + " · " + list.length + " ISIs";
+		list.forEach(function (x) {
+			var row = el("div", "tl-row " + (x.it.status === "pending" ? "update" : ""));
+			row.appendChild(el("span", "k", x.it.status === "pending" ? "pending" : "live"));
+			row.appendChild(el("b", "", x.it.isiID));
+			row.appendChild(el("span", "t", x.it.version ? "v" + x.it.version : ""));
+			addActions(row, x.key, x.it.isiID);
+			box.appendChild(row);
 		});
 		$("profile").hidden = false;
 	}
@@ -891,6 +1024,31 @@
 		});
 	}
 
+	/* ------------------------------ digest ------------------------------ */
+	function buildDigest() {
+		var d = new Date(), pend = pendingList(), wk = releases().filter(function (r) { return r.ts >= startOfDay(Date.now()) - 6 * DAY; });
+		var stuck = pend.filter(function (p) { return p.days >= 7; });
+		var line = function (p) { return "• " + p.it.isiID + " v" + (p.it.version || "?") + " – " + (p.days === 0 ? "today" : p.days + "d") + (p.stale ? " ⚠ not newer than approved" : ""); };
+		var out = ["📊 ISI status – " + d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + (state.client ? " (" + state.client + ")" : "")];
+		out.push("", "Live (approved): " + keysBy("approved").length + " · Pending: " + pend.length + " · Approved in last 7 days: " + wk.length);
+		out.push("", "✅ Approved in last 7 days (" + wk.length + ")");
+		out = out.concat(wk.length ? wk.map(function (r) { return "• " + r.it.isiID + " v" + r.version + " – " + shortDate(r.ts); }) : ["• none"]);
+		out.push("", "⏳ Pending (" + pend.length + ")");
+		out = out.concat(pend.length ? pend.map(line) : ["• none – queue is clear 🎉"]);
+		if (stuck.length) {
+			out.push("", "⏰ Waiting 7+ days (" + stuck.length + ")");
+			out = out.concat(stuck.map(line));
+		}
+		return out.join("\n");
+	}
+
+	async function copyDigest() {
+		var b = $("digestBtn"), text = buildDigest();
+		try { await navigator.clipboard.writeText(text); b.textContent = "✓"; }
+		catch (e) { b.textContent = "✕"; }
+		setTimeout(function () { b.textContent = "📋"; }, 1500);
+	}
+
 	/* ------------------------------ init ------------------------------ */
 	function toggleFullscreen() {
 		if (document.fullscreenElement) document.exitFullscreen();
@@ -898,7 +1056,9 @@
 	}
 
 	async function init() {
-		var data = await chrome.storage.local.get(["scan", "pendingSince", "activity", "favorites", "missionSeen", "missionSettings", "missionNotified", "approvalStats", "devMilestones"]);
+		var data = await chrome.storage.local.get(["scan", "pendingSince", "activity", "favorites", "missionSeen", "missionSettings", "missionNotified", "approvalStats", "devMilestones", "recent", "baseUrl"]);
+		state.recent = data.recent || [];
+		state.baseUrl = data.baseUrl || "";
 		state.settings = Object.assign(state.settings, data.missionSettings || {});
 		state.notified = data.missionNotified || {};
 		state.approval = data.approvalStats || null;
@@ -948,10 +1108,20 @@
 		$("notifyBtn").addEventListener("click", toggleNotify);
 		$("themeBtn").addEventListener("click", function () { state.settings.theme = state.settings.theme === "light" ? "dark" : "light"; saveSettings(); });
 		$("profileClose").addEventListener("click", closeProfile);
+		document.querySelectorAll(".kpi").forEach(function (box) {
+			box.title = "Click to see which ISIs";
+			box.addEventListener("click", function () { openKpi(box.dataset.k); });
+		});
 		$("largeBtn").addEventListener("click", function () { state.settings.large = !state.settings.large; saveSettings(); });
 		$("kioskBtn").addEventListener("click", function () { setKiosk(!state.kiosk); });
 		document.addEventListener("mousemove", wakeKiosk);
-		document.addEventListener("visibilitychange", function () { if (!document.hidden) holdScreen(); });
+		document.addEventListener("visibilitychange", function () {
+			if (document.hidden) return;
+			holdScreen();
+			if (state.scan && Date.now() - state.scan.at > RESCAN_MS) permission().then(function (p) { if (p === "granted") rescan(); });
+		});
+		$("digestBtn").addEventListener("click", copyDigest);
+		$("filterChip").addEventListener("click", function () { setClient(""); });
 		// In kiosk mode a click anywhere restores what a browser restart or sleep may have revoked.
 		document.addEventListener("click", async function (e) {
 			if (!state.kiosk || e.target.closest("nav")) return;
@@ -969,7 +1139,7 @@
 			else if (k === "n") toggleNotify();
 			else if (k === "t") $("themeBtn").click();
 			else if (k === "l") $("largeBtn").click();
-			else if (k === "escape") closeProfile();
+			else if (k === "escape") { if ($("profile").hidden && state.client) setClient(""); else closeProfile(); }
 			else if (k === "k") setKiosk(!state.kiosk);
 			else if (/^[1-9]$/.test(k) && +k <= SCENES.length) applyScene(+k - 1);
 		});
